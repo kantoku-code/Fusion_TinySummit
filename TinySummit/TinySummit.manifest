@@ -3,7 +3,7 @@
 	"type":	"addin",
 	"author":	"kantoku",
 	"description":	{
-		"":	""
+		"":	"選択したボディを山に見立てて、小さな登山家が山頂を目指します。"
 	},
 	"version":	"0.0.1",
 	"runOnStartup":	false,

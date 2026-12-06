@@ -1,0 +1,2 @@
+extend-exclude = ["TinySummit/ref"]
+target-version = "py312"

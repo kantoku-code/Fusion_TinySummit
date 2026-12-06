@@ -1,0 +1,79 @@
+# Fusion360API Python module
+"""TinySummit の定数と設定値を定義する。"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+UP = (0.0, 0.0, 1.0)
+DURATION = 15.0
+T_READY = 0.8
+SIZE_RATIO = 0.04  # H = diag * SIZE_RATIO
+EDGE_RATIO = 1.0 / 40.0  # maxSideLength = diag * EDGE_RATIO
+MAX_TRIS = 60_000
+SEARCH_TIMEOUT = 8.0
+W_SLOPE = 1.5
+W_DOWN = 3.0
+W_PROHIBIT = 30.0
+ROPE_ENABLED = True
+ROPE_ENTER_DEG = 65.0  # 斜面角 (acos(n.UP)) がこれ以上でロープ区間へ
+ROPE_EXIT_DEG = 55.0  # これ未満で離脱 (ヒステリシス)
+ROPE_MIN_LEN_H = 0.8  # これより短い区間はロープを使わない (H 単位)
+ROPE_MERGE_GAP_H = 1.0  # これより近い区間は結合
+ROPE_SPEED = 0.5  # 歩行に対するロープ登攀の速度比
+T_ROPE_SETUP = 1.0  # ロープを取り出して投げ、壁へ向く
+T_ROPE_STOW = 0.6  # ロープを回収して歩行姿勢へ戻る
+W_OVERHANG = 4.0  # ROPE_ENABLED 時の A* オーバーハング罰 (W_PROHIBIT の代わり)
+COS_PROHIBIT = math.cos(math.radians(100.0))
+FPS = 30
+GROUP_ID = "TinySummit.v1"
+SHOW_TRAIL = False
+HIDE_OTHER_BODIES = True  # 実行中は他のボディを非表示にし、終了時に戻す
+FOLLOW_CAMERA = True  # 登山者の側面を追うカメラ (終了時に元へ戻す)
+ORBIT_SEC = 6.0  # 登頂後にカメラが 1 周する時間
+CAM_DIST_H = 7.0  # カメラ距離 (登山者の身長 H 単位)
+DEBUG = False  # True で統計・FPS をサマリーに追記し、start/summit マーカーを表示
+COLORS = {
+    "trail": (255, 140, 0),
+    "start": (40, 200, 70),
+    "summit": (255, 220, 0),
+    "blue": (40, 90, 200),
+    "boot": (80, 50, 30),
+    "orange": (255, 130, 20),
+    "skin": (240, 190, 150),
+    "helmet": (250, 210, 30),
+    "black": (20, 20, 20),
+    "brown": (120, 80, 45),
+    "flag": (255, 120, 0),
+    "pole": (225, 225, 225),
+    "rope": (220, 40, 40),
+    "piton": (170, 170, 170),
+}
+
+# --- 以下は a1 のリテラルを定数化したもの ---
+T_ARRIVAL = 0.5  # a1 L1526 animate_summit: t_arr
+T_PLANT = 1.0  # a1 L1526 animate_summit: t_plant
+T_CELEBRATE = 2.0  # a1 L1526 animate_summit: t_cel
+STITCH_RATIO = 0.6  # a1 L1643: stitch_boundaries の半径 = 0.6 * mean_e (平均辺長比)
+MESH_TOL_RATIO = 1e-5  # a1 L916: merge_mesh の tol = max(diag * 1e-5, 1e-7)
+MESH_TOL_MIN = 1e-7  # a1 L916: 上記の下限 (絶対値)
+PREPARE_BUDGET_S = 0.04  # 準備フェーズで 1 フレームに使う時間の上限
+GRACE_S = 0.5  # 開始直後に中断判定を行わない猶予
+MAX_START_TRIES = 3  # a1 L1650: 試行する start の最大数
+FACE_YIELD_EVERY = 20  # メッシュ化でこの面数ごとに制御を返す
+
+
+@dataclass(frozen=True)
+class Settings:
+    """実行ごとの設定値。将来のダイアログ入力に対応する。"""
+
+    duration: float = DURATION
+    size_ratio: float = SIZE_RATIO
+    follow_camera: bool = FOLLOW_CAMERA
+    show_trail: bool = SHOW_TRAIL
+    hide_other_bodies: bool = HIDE_OTHER_BODIES
+    debug: bool = DEBUG
+
+
+DEFAULT_SETTINGS = Settings()

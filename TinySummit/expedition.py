@@ -1,0 +1,429 @@
+# Fusion360API Python module
+"""登山 1 回分のライフサイクル (準備・経路探索・アニメーション・後始末) を管理する。"""
+
+from __future__ import annotations
+
+import time
+import traceback
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+import adsk.fusion as fusion
+
+from . import config
+from .animation.camera_math import FollowCamState
+from .animation.hooks import Hooks
+from .animation.schedule import build_schedule
+from .animation.state_machine import ClimbStateMachine
+from .config import Settings
+from .core.route import MountainMesh, RoutePlan, plan_route
+from .core.vec import v_add, v_scale
+from .fusion_io import hide_other_bodies, mesh_job, restore_bodies
+from .graphics.camera import CameraRig
+from .graphics.primitives import (
+    add_marker,
+    clear_old_groups,
+    draw_trail,
+    new_group,
+)
+from .graphics.scene import Scene
+from .messages import tr
+from .runtime import BackgroundJob, FrameTicker
+
+# 拡張点: セットアップ完了時に Expedition を渡して呼ばれる関数のリスト。
+EXTENSIONS: list[Callable[[Expedition], None]] = []
+
+
+class Expedition:
+    """1 回の登山を状態遷移 (idle→prepare→plan→animate→closed) で進める。"""
+
+    def __init__(
+        self,
+        app: Any,
+        bodies: list,
+        settings: Settings,
+        frame_event_id: str,
+        on_end: Callable[[Expedition], None],
+    ) -> None:
+        self.app = app
+        self.ui = app.userInterface
+        self.bodies = list(bodies)
+        self.settings = settings
+        self.frame_event_id = frame_event_id
+        self.on_end = on_end
+        self.run_id: str = uuid.uuid4().hex
+        self.hooks = Hooks(on_error=self._log_cleanup)
+        self.stage = "idle"
+        self.doc: Any = None
+        self.t_start = 0.0
+        self.t_cap0 = 0.0
+        self.cap = 0.0
+        self.ticker: FrameTicker | None = None
+        self.job: BackgroundJob | None = None
+        self.root: Any = None
+        self.group: Any = None
+        self.hidden: list = []
+        self.mesh: MountainMesh | None = None
+        self.plan: RoutePlan | None = None
+        self.rig: CameraRig | None = None
+        self.scene: Scene | None = None
+        self.sm: ClimbStateMachine | None = None
+        self.t_mesh = 0.0
+        self.t_anim0 = 0.0
+        self._gen: Any = None
+        self._t_prepare0 = 0.0
+        self._first_frame = True
+        self._in_frame = False
+
+    # ------------------------------------------------------------------
+    # 公開 API
+    # ------------------------------------------------------------------
+
+    @property
+    def active(self) -> bool:
+        """終了していなければ True を返す。"""
+        return self.stage not in ("idle", "closed")
+
+    def start(self) -> None:
+        """ティッカーを開始して準備段階へ入る。"""
+        self.doc = self.app.activeDocument
+        self.t_start = time.perf_counter()
+        self.ticker = FrameTicker(
+            lambda: self.app.fireCustomEvent(self.frame_event_id, self.run_id),
+            1.0 / config.FPS,
+        )
+        self.stage = "prepare"
+        self.ticker.start()
+
+    def on_frame(self, now: float) -> None:
+        """フレームイベントごとに 1 ステップ進める。例外は握りつぶさず後始末する。"""
+        if self.stage in ("idle", "closed") or self._in_frame:
+            return
+        self._in_frame = True
+        try:
+            self._step(now)
+        except Exception:
+            details = traceback.format_exc()
+            self._close("error")
+            self._message(tr("failed", details=details))
+        finally:
+            self._in_frame = False
+            if self.ticker is not None:
+                self.ticker.frame_done()
+
+    def on_document_activated(self, document: Any) -> None:
+        """別のドキュメントがアクティブになったら中断する。"""
+        if self.stage == "closed":
+            return
+        if not (document == self.doc):
+            self.abort("document")
+
+    def on_document_closing(self, document: Any) -> None:
+        """対象ドキュメントが閉じられるなら中断する。"""
+        if self.stage == "closed":
+            return
+        if document == self.doc:
+            self.abort("closing")
+
+    def on_command_starting(self, command_id: str) -> None:
+        """猶予後に選択以外のコマンドが始まったら中断する。"""
+        if self.stage in ("idle", "closed"):
+            return
+        if time.perf_counter() - self.t_start <= config.GRACE_S:
+            return
+        if command_id in ("SelectCommand", ""):
+            return
+        self.abort("command")
+
+    def abort(self, reason: str) -> None:
+        """登山を中断して後始末する。繰り返し呼んでも安全。"""
+        self._close(reason)
+
+    # ------------------------------------------------------------------
+    # フレーム処理
+    # ------------------------------------------------------------------
+
+    def _step(self, now: float) -> None:
+        """1 フレーム分の処理 (初回処理・中断判定・段階別処理) を行う。"""
+        if self._first_frame:
+            self._first_frame = False
+            try:
+                self.ui.activeSelections.clear()
+            except Exception:
+                pass
+        reason = self._interrupt_reason(now)
+        if reason:
+            self.abort(reason)
+            return
+        if self.stage == "prepare":
+            self._prepare()
+        elif self.stage == "plan":
+            self._plan()
+        elif self.stage == "animate":
+            self._animate(now)
+
+    def _interrupt_reason(self, now: float) -> str | None:
+        """中断理由を返す。各チェックは独立で、例外は無視する。"""
+        try:
+            if self.stage == "animate" and now - self.t_cap0 > self.cap:
+                return "timeout"
+        except Exception:
+            pass
+        try:
+            if (
+                now - self.t_start > config.GRACE_S
+                and self.ui.activeSelections.count > 0
+            ):
+                return "selection"
+        except Exception:
+            pass
+        try:
+            if not (self.app.activeDocument == self.doc):
+                return "document"
+        except Exception:
+            pass
+        try:
+            if any(not b.isValid for b in self.bodies):
+                return "invalid"
+            if self.group is not None and not self.group.isValid:
+                return "invalid"
+        except Exception:
+            pass
+        return None
+
+    def _prepare(self) -> None:
+        """時間予算の範囲でメッシュ化ジェネレータを進める。"""
+        if self._gen is None:
+            self._t_prepare0 = time.perf_counter()
+            design = fusion.Design.cast(self.app.activeProduct)
+            self.root = design.rootComponent
+            clear_old_groups(self.root)
+            if self.settings.hide_other_bodies:
+                self.hidden = hide_other_bodies(self.root, self.bodies)
+            self._gen = mesh_job(self.bodies, self.settings)
+        t_end = time.perf_counter() + config.PREPARE_BUDGET_S
+        while time.perf_counter() < t_end:
+            try:
+                next(self._gen)
+            except StopIteration as stop:
+                self.t_mesh = time.perf_counter() - self._t_prepare0
+                self._on_mesh(stop.value)
+                return
+
+    def _on_mesh(self, mesh: MountainMesh | None) -> None:
+        """メッシュ結果を受けて経路探索ジョブを開始する。"""
+        if mesh is None:
+            self._stop_ticker()
+            self._message(tr("mesh_failed"))
+            self._close("mesh_failed")
+            return
+        self.mesh = mesh
+        cam_eye = self.app.activeViewport.camera.eye  # 読み取りのみ
+        eye = (cam_eye.x, cam_eye.y, cam_eye.z)
+        size_ratio = self.settings.size_ratio
+        self.job = BackgroundJob(
+            lambda tick: plan_route(mesh, eye, size_ratio, tick), name="TinySummitPlan"
+        )
+        self.stage = "plan"
+        self.job.start()
+
+    def _plan(self) -> None:
+        """経路探索ジョブの完了を待ち、結果に応じて次へ進む。"""
+        job = self.job
+        if job is None or not job.done:
+            return
+        if job.error:
+            self._close("error")
+            self._message(tr("failed", details=job.error))
+        elif job.cancelled:
+            self._close("cancelled")
+        elif job.result is None:
+            self._stop_ticker()
+            self._message(tr("no_route"))
+            self._close("no_route")
+        else:
+            self._setup(job.result)
+
+    def _setup(self, plan: RoutePlan) -> None:
+        """描画物・カメラ・状態機械を作ってアニメーション段階へ入る。"""
+        s = self.settings
+        self.plan = plan
+        schedule = build_schedule(plan.track.length, plan.sections, s.duration)
+        sched_total = schedule[-1][2] if schedule else 0.0
+        # 周回は最大 2 周分
+        self.cap = (
+            sched_total + config.T_READY + 0.5 + max(3.0, 2.0 * config.ORBIT_SEC) + 8.0
+        )
+        self.t_cap0 = time.perf_counter()
+        self.group = new_group(self.root)
+        if s.show_trail:
+            lift = 0.02 * plan.H
+            draw_trail(
+                self.group,
+                [v_add(p, v_scale(n, lift)) for p, n in zip(plan.pts, plan.pn)],
+                config.COLORS["trail"],
+            )
+        if s.debug:
+            self._draw_debug_markers(plan)
+        if s.follow_camera:
+            self.rig = CameraRig(self.app)
+        cam_state = None
+        if self.rig is not None:
+            cam_state = FollowCamState(plan.H, *self.rig.start_pose())
+        self.scene = Scene(self.group, plan.H, s)
+        self.sm = ClimbStateMachine(
+            plan.track,
+            plan.sections,
+            schedule,
+            plan.H,
+            plan.snap,
+            cam_state,
+            self.hooks,
+        )
+        self._run_extensions()
+        self.t_anim0 = time.perf_counter()
+        self.stage = "animate"
+
+    def _draw_debug_markers(self, plan: RoutePlan) -> None:
+        """デバッグ用に start / summit マーカーを描く。"""
+        half = plan.H / 4.0
+        for idx, key in ((plan.start, "start"), (plan.summit, "summit")):
+            pos = v_add(plan.verts[idx], v_scale(plan.normals[idx], half))
+            add_marker(self.group, pos, plan.H / 2.0, config.COLORS[key])
+
+    def _run_extensions(self) -> None:
+        """登録済みの拡張を呼ぶ。失敗しても登山は続ける。"""
+        for ext in list(EXTENSIONS):
+            try:
+                ext(self)
+            except Exception:
+                self._log_cleanup(traceback.format_exc())
+
+    def _animate(self, now: float) -> None:
+        """状態機械を 1 フレーム進めて描画する。"""
+        sm, scene, rig = self.sm, self.scene, self.rig
+        if sm is None or scene is None:
+            return
+        if rig is not None:
+            sm.camera_enabled = sm.camera_enabled and rig.enabled
+        out = sm.update(now)
+        if not sm.finished:
+            scene.apply(out)
+            if rig is not None:
+                rig.apply(out.camera)
+            self.app.activeViewport.refresh()
+        if sm.finished:
+            self._complete()
+
+    def _complete(self) -> None:
+        """サマリーを表示して終了処理へ進む。"""
+        self._stop_ticker()
+        try:
+            self.app.activeViewport.refresh()
+        except Exception:
+            pass
+        self._message(self._summary_text())
+        self._close("done")
+
+    def _summary_text(self) -> str:
+        """登頂サマリーの文字列を組み立てる。"""
+        plan, sm, scene = self.plan, self.sm, self.scene
+        assert plan is not None and sm is not None and scene is not None
+        names = [b.name for b in self.bodies]
+        name = (
+            names[0]
+            if len(names) == 1
+            else tr("mountain_multi", name=names[0], others=len(names) - 1)
+        )
+        text = tr(
+            "summary",
+            name=name,
+            elevation=plan.elevation * 10,
+            distance=plan.track.length * 10,
+            seconds=sm.climb_time,
+        )
+        if self.settings.debug:
+            st = plan.stats
+            t_anim = time.perf_counter() - self.t_anim0
+            text += tr(
+                "summary_debug",
+                n_verts=st.get("n_verts", 0),
+                n_tris=st.get("n_tris", 0),
+                max_e=float(st.get("max_e", 0.0)) * 10,  # type: ignore[arg-type]
+                mean_e=float(st.get("mean_e", 0.0)) * 10,  # type: ignore[arg-type]
+                n_pts=len(plan.pts),
+                n_raw=st.get("n_raw", 0),
+                t_astar=float(st.get("t_astar", 0.0)),  # type: ignore[arg-type]
+                t_mesh=self.t_mesh,
+                branch=st.get("branch", ""),
+                stitched=st.get("stitched", 0),
+                fps=sm.frames / max(t_anim, 1e-6),
+                cloth_refits=scene.cloth_refits,
+                rope_sections=len(plan.sections),
+                rope_length=sum(b - a for a, b, _ in plan.sections) * 10,
+                rope_refits=scene.rope_fallbacks + sm.rope_errors,
+            )
+        return text
+
+    # ------------------------------------------------------------------
+    # 後始末
+    # ------------------------------------------------------------------
+
+    def _close(self, reason: str) -> None:
+        """後始末を順に行う。冪等で、例外は送出しない。"""
+        if self.stage == "closed":
+            return
+        self.stage = "closed"
+        self._safe(self._stop_ticker)
+        self._safe(lambda: self._stop_job(reason))
+        self._safe(self._delete_group)
+        self._safe(lambda: restore_bodies(self.hidden))
+        if self.rig is not None and reason != "closing":
+            self._safe(self.rig.restore)
+        self._safe(lambda: self.app.activeViewport.refresh())
+        self._safe(lambda: self.hooks.publish("end", reason=reason))
+        if self.settings.debug and reason != "done":
+            self._log_cleanup_text(tr("stopped_debug", reason=reason))
+        self._safe(lambda: self.on_end(self))
+
+    def _stop_ticker(self) -> None:
+        """ティッカーを止める。"""
+        if self.ticker is not None:
+            self.ticker.stop()
+
+    def _stop_job(self, reason: str) -> None:
+        """経路探索ジョブを中断して終了を待つ。"""
+        if self.job is not None:
+            self.job.cancel()
+            self.job.join(2.0 if reason == "stopped" else 0.5)
+
+    def _delete_group(self) -> None:
+        """描画グループを削除する。"""
+        if self.group is not None and self.group.isValid:
+            self.group.deleteMe()
+
+    def _safe(self, fn: Callable[[], object]) -> None:
+        """後始末の 1 ステップを実行し、失敗はログに残す。"""
+        try:
+            fn()
+        except Exception:
+            self._log_cleanup(traceback.format_exc())
+
+    def _log_cleanup(self, details: str) -> None:
+        """後始末の失敗をログへ出す。"""
+        self._log_cleanup_text(tr("cleanup_failed_log", details=details))
+
+    def _log_cleanup_text(self, text: str) -> None:
+        """ログへ 1 行出す。失敗しても無視する。"""
+        try:
+            self.app.log(text)
+        except Exception:
+            pass
+
+    def _message(self, text: str) -> None:
+        """メッセージボックスを表示する。失敗しても無視する。"""
+        try:
+            self.ui.messageBox(text, tr("message_title"))
+        except Exception:
+            pass
