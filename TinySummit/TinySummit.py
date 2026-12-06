@@ -8,8 +8,10 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-import adsk.core as core
-import adsk.fusion as fusion
+# Fusion はこのファイル自体をパッケージとして読み込むため、サブパッケージ (core/ 等) の
+# import でこのモジュールの同名グローバルが上書きされる。adsk は必ず完全修飾名で参照する。
+import adsk.core
+import adsk.fusion
 
 from . import config, fusion_io
 from .expedition import Expedition
@@ -36,14 +38,16 @@ _expedition: Expedition | None = None
 
 def _report_error() -> None:
     """現在の例外を Fusion のメッセージボックスへ表示する。"""
-    core.Application.get().userInterface.messageBox(
+    adsk.core.Application.get().userInterface.messageBox(
         tr("failed", details=traceback.format_exc()), tr("message_title")
     )
 
 
 def _log_error() -> None:
     """現在の例外を Fusion のログへ出力する。"""
-    core.Application.get().log(tr("frame_failed_log", details=traceback.format_exc()))
+    adsk.core.Application.get().log(
+        tr("frame_failed_log", details=traceback.format_exc())
+    )
 
 
 class _EventRegistry:
@@ -73,7 +77,7 @@ class _EventRegistry:
 _app_events = _EventRegistry()
 
 
-class _CreatedHandler(core.CommandCreatedEventHandler):
+class _CreatedHandler(adsk.core.CommandCreatedEventHandler):
     def notify(self, args: Any) -> None:
         """コマンド作成時にダイアログとセッションを構築する。"""
         try:
@@ -82,7 +86,7 @@ class _CreatedHandler(core.CommandCreatedEventHandler):
             _report_error()
 
 
-class _CommandHandler(core.CommandEventHandler):
+class _CommandHandler(adsk.core.CommandEventHandler):
     def __init__(self, callback: Any, session: dict | None = None) -> None:
         """コールバックと所属セッションを保持する。"""
         super().__init__()
@@ -97,7 +101,7 @@ class _CommandHandler(core.CommandEventHandler):
             _report_error()
 
 
-class _InputChangedHandler(core.InputChangedEventHandler):
+class _InputChangedHandler(adsk.core.InputChangedEventHandler):
     def __init__(self) -> None:
         """再入防止フラグを初期化する。"""
         super().__init__()
@@ -122,7 +126,7 @@ class _InputChangedHandler(core.InputChangedEventHandler):
             self._updating = False
 
 
-class _ValidateHandler(core.ValidateInputsEventHandler):
+class _ValidateHandler(adsk.core.ValidateInputsEventHandler):
     def notify(self, args: Any) -> None:
         """ボディが 1 つ以上選ばれているときだけ OK を有効にする。"""
         try:
@@ -133,7 +137,7 @@ class _ValidateHandler(core.ValidateInputsEventHandler):
             args.areInputsValid = False
 
 
-class _PreSelectHandler(core.SelectionEventHandler):
+class _PreSelectHandler(adsk.core.SelectionEventHandler):
     def notify(self, args: Any) -> None:
         """使えるソリッドボディだけを選択可能にする。"""
         try:
@@ -143,7 +147,7 @@ class _PreSelectHandler(core.SelectionEventHandler):
             args.isSelectable = False
 
 
-class _DocumentHandler(core.DocumentEventHandler):
+class _DocumentHandler(adsk.core.DocumentEventHandler):
     def __init__(self, callback: Any) -> None:
         """コールバックを保持する。"""
         super().__init__()
@@ -157,7 +161,7 @@ class _DocumentHandler(core.DocumentEventHandler):
             _log_error()
 
 
-class _AppCommandHandler(core.ApplicationCommandEventHandler):
+class _AppCommandHandler(adsk.core.ApplicationCommandEventHandler):
     def notify(self, args: Any) -> None:
         """他コマンドの開始を実行中の登山へ伝える。"""
         try:
@@ -168,7 +172,7 @@ class _AppCommandHandler(core.ApplicationCommandEventHandler):
             _log_error()
 
 
-class _CustomHandler(core.CustomEventHandler):
+class _CustomHandler(adsk.core.CustomEventHandler):
     def __init__(self, callback: Any) -> None:
         """コールバックを保持する。"""
         super().__init__()
@@ -184,7 +188,7 @@ class _CustomHandler(core.CustomEventHandler):
 
 def _register_custom_event(event_id: str, callback: Any) -> None:
     """カスタムイベントを登録し、ハンドラを接続する。"""
-    app = core.Application.get()
+    app = adsk.core.Application.get()
     try:
         app.unregisterCustomEvent(event_id)
     except Exception:
@@ -197,8 +201,8 @@ def _register_custom_event(event_id: str, callback: Any) -> None:
 def _on_command_created(args: Any) -> None:
     """ダイアログの入力とセッション用ハンドラを作る。"""
     command = args.command
-    app = core.Application.get()
-    if fusion.Design.cast(app.activeProduct) is None:
+    app = adsk.core.Application.get()
+    if adsk.fusion.Design.cast(app.activeProduct) is None:
         app.userInterface.messageBox(tr("open_design"), tr("message_title"))
         return
     selection = command.commandInputs.addSelectionInput(
@@ -242,7 +246,7 @@ def _start_expedition(bodies: list) -> None:
         _expedition.abort("rerun")
     _expedition = None
     exp = Expedition(
-        core.Application.get(),
+        adsk.core.Application.get(),
         bodies,
         config.DEFAULT_SETTINGS,
         _FRAME_EVENT_ID,
@@ -283,7 +287,7 @@ def _on_document_closing(document: Any) -> None:
 def run(context: dict) -> None:
     """TinySummit コマンドを Fusion のツールバーへ登録する。"""
     try:
-        app = core.Application.get()
+        app = adsk.core.Application.get()
         ui = app.userInterface
         if _handlers:
             return
@@ -321,7 +325,7 @@ def stop(context: dict) -> None:
     """登録したコマンド・イベント・実行中の登山を解放する。"""
     global _expedition
     try:
-        app = core.Application.get()
+        app = adsk.core.Application.get()
         try:
             if _expedition is not None:
                 _expedition.abort("stopped")

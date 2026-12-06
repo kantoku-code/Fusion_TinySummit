@@ -172,7 +172,7 @@ class TinySummitLifecycleTest(unittest.TestCase):
         )
         self.patches = [
             mock.patch.object(
-                addin.core.Application, "get", return_value=self.app, create=True
+                addin.adsk.core.Application, "get", return_value=self.app, create=True
             ),
             mock.patch.object(addin, "Expedition", _FakeExpedition),
         ]
@@ -208,7 +208,7 @@ class TinySummitLifecycleTest(unittest.TestCase):
     def _create_command(self):
         command = _command()
         with mock.patch.object(
-            addin.fusion.Design, "cast", return_value=object(), create=True
+            addin.adsk.fusion.Design, "cast", return_value=object(), create=True
         ):
             self.definitions.item.commandCreated.handlers[0].notify(
                 types.SimpleNamespace(command=command)
@@ -270,7 +270,7 @@ class TinySummitLifecycleTest(unittest.TestCase):
         self.assertEqual(5, len(addin._sessions[0]["handlers"]))
         # デザインが無いときはメッセージのみでセッションを作らない。
         with mock.patch.object(
-            addin.fusion.Design, "cast", return_value=None, create=True
+            addin.adsk.fusion.Design, "cast", return_value=None, create=True
         ):
             addin._CreatedHandler().notify(types.SimpleNamespace(command=_command()))
         self.assertEqual(1, len(addin._sessions))
@@ -382,6 +382,24 @@ class TinySummitLifecycleTest(unittest.TestCase):
         self.assertIn("bad", self.app.log.call_args.args[0])
         self.ui.messageBox.assert_not_called()
         addin.stop(None)
+
+
+class SubpackageShadowTest(unittest.TestCase):
+    def test_entry_does_not_use_subpackage_names(self) -> None:
+        """入口がサブパッケージと同名のグローバル (core 等) を参照しないことを確認する。"""
+        import ast
+        from pathlib import Path
+
+        addin_dir = Path(addin.__file__).resolve().parent
+        subpackages = {p.parent.name for p in addin_dir.glob("*/__init__.py")}
+        tree = ast.parse((addin_dir / "TinySummit.py").read_text(encoding="utf-8"))
+        used = {
+            n.id
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+        }
+        self.assertTrue(subpackages)
+        self.assertEqual(used & subpackages, set())
 
 
 if __name__ == "__main__":
