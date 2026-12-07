@@ -14,6 +14,7 @@ from ..character.props import (
     cloth_coords,
     cloth_indices,
     cloth_normal_indices,
+    coffee_cup,
     flag_pole,
 )
 from ..config import COLORS
@@ -163,6 +164,35 @@ class FlagView:
         self.update(frame.t, frame.matrix)
 
 
+class CupView:
+    """コーヒーカップ。初めて行列が来た時に 1 回だけ作り、以後は transform と表示のみ更新する。"""
+
+    def __init__(self, group, H: float) -> None:
+        self.group, self.H = group, H
+        self.mesh = None
+        self.visible = False
+
+    def apply(self, m: M16 | None) -> None:
+        """行列があれば表示して配置、None なら非表示にする。"""
+        if m is None:
+            if self.mesh is not None and self.visible:
+                try:
+                    self.mesh.isVisible = False
+                except Exception:
+                    pass
+                self.visible = False
+            return
+        if self.mesh is None:
+            self.mesh = add_part(
+                self.group, *coffee_cup(self.H), effect(COLORS["mug"])
+            )
+            self.visible = True
+        elif not self.visible:
+            self.mesh.isVisible = True
+            self.visible = True
+        apply_m(self.mesh, m)
+
+
 class Scene:
     """FrameOutput をグラフィックスへ反映する。"""
 
@@ -171,6 +201,7 @@ class Scene:
         self.climber = ClimberView(group, H)
         self.rope = RopeView(group, H)
         self.flag: FlagView | None = None
+        self.cup = CupView(group, H)
 
     @property
     def rope_fallbacks(self) -> int:
@@ -197,6 +228,7 @@ class Scene:
             if self.flag is None:
                 self.flag = FlagView(self.group, self.H)
             self.flag.apply(out.flag)
+        self.cup.apply(getattr(out, "cup", None))
 
     def clear(self) -> None:
         """ロープを消す (グループ自体の削除は呼び出し側)。"""

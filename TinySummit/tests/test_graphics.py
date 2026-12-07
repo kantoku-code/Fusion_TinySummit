@@ -230,6 +230,36 @@ class SceneTest(unittest.TestCase):
         self.assertTrue(old.deleted)
         self.assertIsNot(s.flag.cloth, old)
 
+    def test_cup_lazy_create_and_visibility(self) -> None:
+        g = _Group()
+        v = scene.CupView(g, 1.0)
+        n0 = len(g.meshes)
+        v.apply(None)
+        self.assertEqual(len(g.meshes), n0)
+        v.apply([1.0] * 16)
+        self.assertEqual(len(g.meshes), n0 + 1)
+        mesh = v.mesh
+        self.assertIsNotNone(mesh.transform)
+        v.apply([1.0] * 16)
+        self.assertEqual(len(g.meshes), n0 + 1)
+        v.apply(None)
+        self.assertFalse(mesh.isVisible)
+        v.apply([1.0] * 16)
+        self.assertTrue(mesh.isVisible)
+        self.assertEqual(len(g.meshes), n0 + 1)
+        self.assertIs(v.mesh, mesh)
+
+    def test_scene_cup_and_missing_attr(self) -> None:
+        g = _Group()
+        s = scene.Scene(g, 1.0, config.DEFAULT_SETTINGS)
+        n0 = len(g.meshes)
+        s.apply(_out())  # cup 属性なしでも動く
+        self.assertEqual(len(g.meshes), n0)
+        s.apply(_out(cup=[1.0] * 16))
+        self.assertEqual(len(g.meshes), n0 + 1)
+        s.apply(_out(cup=None))
+        self.assertFalse(s.cup.mesh.isVisible)
+
 
 class CameraRigTest(unittest.TestCase):
     def test_start_pose(self) -> None:

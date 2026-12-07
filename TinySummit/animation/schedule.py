@@ -6,22 +6,44 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from ..config import ROPE_SPEED, T_ROPE_SETUP, T_ROPE_STOW
+from ..config import (
+    COFFEE_FLAT_LEN_H,
+    HIKE_DEG,
+    ROPE_SPEED,
+    T_COFFEE,
+    T_REST,
+    T_ROPE_SETUP,
+    T_ROPE_STOW,
+)
 from ..core.track import Track, is_air, rope_polyline
 from ..core.vec import Vec, smoothstep, v_add, v_scale
 
 Seg = tuple[str, float, float, float, float, int]  # (kind, t0, t1, s0, s1, sec)
 
 
-def build_schedule(track_len: float, sections: list, duration: float) -> list:
-    """[(kind, t0, t1, s0, s1, sec)]。kind: walk / rope_setup / rope / rope_stow (sec は区間 index、walk は -1)。
+def build_schedule(
+    track_len: float, sections: list, duration: float, coffee_s: float | None = None
+) -> list:
+    """[(kind, t0, t1, s0, s1, sec)]。
 
-    歩行速度 v は、全体の所要時間が duration になるよう解く (分母は最小 5 秒)。
+    kind: walk / rope_setup / rope / rope_stow / rest / coffee (sec は区間 index、walk・coffee・rest は -1)。
+    rest は各 rope_stow の直後 (T_REST、位置固定)。coffee は coffee_s が「どのロープ区間にも含まれない
+    歩行範囲の内部 (端点を除く)」にあるときだけ有効で、その位置で歩行を分割して T_COFFEE 休む。
+    無効な coffee_s は無視する (時間も差し引かない)。
+    歩行速度 v は、全体の所要時間が duration になるよう解く (固定時間を除いた分母は最小 5 秒)。
     """
     n = len(sections)
     l_rope = sum(b - a for a, b, *_ in sections)
     l_walk = max(0.0, track_len - l_rope)
-    den = max(5.0, duration - n * (T_ROPE_SETUP + T_ROPE_STOW)) if n else duration
+    if coffee_s is not None and not (
+        1e-9 < coffee_s < track_len - 1e-9
+        and not any(a - 1e-9 <= coffee_s <= b + 1e-9 for a, b, *_ in sections)
+    ):
+        coffee_s = None
+    fixed = n * (T_ROPE_SETUP + T_ROPE_STOW + T_REST) + (
+        T_COFFEE if coffee_s is not None else 0.0
+    )
+    den = max(5.0, duration - fixed) if fixed > 0 else duration
     v = (l_walk + l_rope / ROPE_SPEED) / den
     if v < 1e-12:
         v = 1.0
@@ -33,15 +55,28 @@ def build_schedule(track_len: float, sections: list, duration: float) -> list:
         sched.append((kind, t, t + dt, s0, s1, sec))
         t += dt
 
+    def walk(s0: float, s1: float) -> None:
+        if s1 - s0 > 1e-9:
+            add("walk", (s1 - s0) / v, s0, s1, -1)
+
+    def walk_to(s1: float) -> None:
+        nonlocal cur, coffee_s
+        if coffee_s is not None and cur < coffee_s < s1:
+            walk(cur, coffee_s)
+            add("coffee", T_COFFEE, coffee_s, coffee_s, -1)
+            cur = coffee_s
+            coffee_s = None
+        walk(cur, s1)
+        cur = s1
+
     for i, (a, b, *_) in enumerate(sections):
-        if a - cur > 1e-9:
-            add("walk", (a - cur) / v, cur, a, -1)
+        walk_to(a)
         add("rope_setup", T_ROPE_SETUP, a, a, i)
         add("rope", (b - a) / (v * ROPE_SPEED), a, b, i)
         add("rope_stow", T_ROPE_STOW, b, b, i)
+        add("rest", T_REST, b, b, -1)
         cur = b
-    if track_len - cur > 1e-9:
-        add("walk", (track_len - cur) / v, cur, track_len, -1)
+    walk_to(track_len)
     return sched
 
 
@@ -135,3 +170,50 @@ def _air_rope_shape(
     else:
         sa, sb = s0 + (s1 - s0) * smoothstep(u), s1
     return RopeFrame(_air_line(track, sa, sb, H), piton)
+
+
+def find_coffee_spot(track: Track, sections: list, H: float) -> float | None:
+    """コーヒー休憩に適した弧長を返す (無ければ None)。
+
+    斜面角が HIKE_DEG 未満で連続する区間から、全ロープ区間の ±H と経路両端 H を除き、
+    長さ COFFEE_FLAT_LEN_H*H の休憩が収まる残りの中で、経路の 25〜75% 内かつ中央 (L/2) に最も近い点。
+    """
+    n, L = len(track.pts), track.length
+    if n < 2 or L <= 0:
+        return None
+    flat = [
+        math.degrees(math.acos(max(-1.0, min(1.0, track.normals[i][2])))) < HIKE_DEG
+        for i in range(n)
+    ]
+    cuts = [(0.0, H), (L - H, L)] + [(a - H, b + H) for a, b, *_ in sections]
+    half = COFFEE_FLAT_LEN_H * H / 2.0
+    best: float | None = None
+    i = 0
+    while i < n:
+        if not flat[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and flat[j + 1]:
+            j += 1
+        pieces = [(track.s[i], track.s[j])]
+        for c0, c1 in cuts:
+            nxt = []
+            for a, b in pieces:
+                if c1 <= a or c0 >= b:
+                    nxt.append((a, b))
+                    continue
+                if c0 > a:
+                    nxt.append((a, c0))
+                if c1 < b:
+                    nxt.append((c1, b))
+            pieces = nxt
+        for a, b in pieces:
+            lo, hi = max(a + half, 0.25 * L), min(b - half, 0.75 * L)
+            if lo > hi:
+                continue
+            c = min(max(L / 2.0, lo), hi)
+            if best is None or abs(c - L / 2.0) < abs(best - L / 2.0):
+                best = c
+        i = j + 1
+    return best

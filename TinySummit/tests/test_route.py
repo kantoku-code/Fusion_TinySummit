@@ -9,7 +9,7 @@ import unittest
 import _support  # noqa: F401
 from TinySummit import runtime
 from TinySummit.core.mesh import merge_bodies
-from TinySummit.core.route import MountainMesh, plan_route
+from TinySummit.core.route import MountainMesh, plan_route, wave_spot
 from TinySummit.core.track import is_air
 
 
@@ -148,6 +148,34 @@ class AirRouteTest(unittest.TestCase):
         assert plan is not None
         self.assertEqual(plan.stats["air_links"], 0)
         self.assertFalse(any(is_air(s) for s in plan.sections))
+
+
+class WaveSpotTest(unittest.TestCase):
+    def test_empty_mesh_returns_none(self) -> None:
+        mesh = MountainMesh([], [], [], 1.0)
+        self.assertIsNone(wave_spot(mesh, (0.0, 0.0, 0.0), 0.1))
+
+    def test_start_point_picks_nearest_vertex(self) -> None:
+        mesh = _mesh([_box(0, 0, 0, 4, 4, 1, 2)], 6.0)
+        sp = wave_spot(mesh, (0.0, -30.0, 5.0), 0.1, start_point=(3.9, 0.1, 1.2))
+        assert sp is not None
+        self.assertEqual(sp.pos, (4.0, 0.0, 1.0))
+
+    def test_auto_picks_low_upward_vertex(self) -> None:
+        mesh = _mesh(_support.synthetic_mountain(), 10.0)
+        sp = wave_spot(mesh, (4.0, -20.0, 5.0), 0.1)
+        assert sp is not None
+        self.assertIn(sp.pos, mesh.verts)
+        self.assertGreater(sp.normal[2], 0.3)
+        top = max(v[2] for v in mesh.verts)
+        self.assertLess(sp.pos[2], top)
+
+    def test_height_and_unit_normal(self) -> None:
+        mesh = _mesh(_support.synthetic_mountain(), 10.0)
+        sp = wave_spot(mesh, (4.0, -20.0, 5.0), 0.25)
+        assert sp is not None
+        self.assertAlmostEqual(sp.H, 2.5)
+        self.assertAlmostEqual(math.sqrt(sum(c * c for c in sp.normal)), 1.0)
 
 
 if __name__ == "__main__":

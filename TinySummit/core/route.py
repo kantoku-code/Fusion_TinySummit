@@ -19,7 +19,7 @@ from .mesh import (
 )
 from .pathfinder import astar, connected_component, pick_starts, pick_summit
 from .track import Track, is_air, laplacian_smooth, reproject, resample, rope_sections
-from .vec import Tri, Vec, v_len, v_sub
+from .vec import Tri, Vec, v_dot, v_len, v_sub
 
 
 @dataclass
@@ -56,6 +56,42 @@ class RoutePlan:
     def snap(self, p: Vec) -> Vec:
         """点を経路終端付近の表面へ再投影して返す。"""
         return reproject([p], self.path[-1:], self.verts, self.tris, self.vtris)[0][0]
+
+
+@dataclass
+class WaveSpot:
+    """経路が無いときに登山家が手を振る地点 (表面上の位置・法線・登山家の高さ)。"""
+
+    pos: Vec
+    normal: Vec
+    H: float
+
+
+def wave_spot(
+    mesh: MountainMesh,
+    eye: Vec,
+    size_ratio: float,
+    start_point: Vec | None = None,
+) -> WaveSpot | None:
+    """出発点付近の頂点を手を振る地点として返す。頂点が無ければ None。"""
+    verts = mesh.verts
+    if not verts or not mesh.tris:
+        return None
+    normals = vertex_normals(verts, mesh.tris)
+    if start_point is not None:
+        idx = min(range(len(verts)), key=lambda i: v_len(v_sub(verts[i], start_point)))
+    else:
+        all_idx = range(len(verts))
+        up = [i for i in all_idx if normals[i][2] > 0.3]
+        facing = [i for i in up if v_dot(normals[i], v_sub(eye, verts[i])) > 0]
+        cand = facing or up or list(all_idx)
+        idx = min(
+            cand, key=lambda i: (verts[i][2], v_len(v_sub(verts[i], eye)))
+        )
+    n = normals[idx]
+    if v_len(n) < 1e-12:
+        n = (0.0, 0.0, 1.0)
+    return WaveSpot(verts[idx], n, mesh.diag * size_ratio)
 
 
 def _search_auto(

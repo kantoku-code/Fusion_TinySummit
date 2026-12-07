@@ -8,6 +8,7 @@ import unittest
 import _support  # noqa: F401
 
 from TinySummit.animation import schedule
+from TinySummit.config import T_COFFEE, T_REST
 from TinySummit.core.track import Track
 
 
@@ -46,9 +47,51 @@ class ScheduleTest(unittest.TestCase):
         tr, sec = _air_track()
         sc = schedule.build_schedule(tr.length, [sec], 15.0)
         kinds = [seg[0] for seg in sc]
-        self.assertEqual(kinds, ["walk", "rope_setup", "rope", "rope_stow", "walk"])
+        self.assertEqual(
+            kinds, ["walk", "rope_setup", "rope", "rope_stow", "rest", "walk"]
+        )
         self.assertAlmostEqual(sc[-1][2], 15.0, places=6)
         self.assertEqual((sc[2][3], sc[2][4]), (sec[0], sec[1]))
+
+    def test_rest_after_each_stow(self) -> None:
+        sc = schedule.build_schedule(10.0, [(1.0, 3.0, True), (6.0, 8.0, False)], 30.0)
+        idx = [i for i, g in enumerate(sc) if g[0] == "rope_stow"]
+        self.assertEqual(len(idx), 2)
+        for i in idx:
+            kind, t0, t1, s0, s1, sec = sc[i + 1]
+            self.assertEqual((kind, sec), ("rest", -1))
+            self.assertAlmostEqual(t1 - t0, T_REST)
+            self.assertEqual((s0, s1), (sc[i][4], sc[i][4]))
+        self.assertAlmostEqual(sc[-1][2], 30.0, places=6)
+
+    def test_coffee_split(self) -> None:
+        sc = schedule.build_schedule(10.0, [(6.0, 8.0, True)], 40.0, coffee_s=3.0)
+        kinds = [g[0] for g in sc]
+        self.assertEqual(
+            kinds,
+            ["walk", "coffee", "walk", "rope_setup", "rope", "rope_stow", "rest", "walk"],
+        )
+        c = sc[1]
+        self.assertAlmostEqual(c[2] - c[1], T_COFFEE)
+        self.assertEqual((c[3], c[4], c[5]), (3.0, 3.0, -1))
+        self.assertEqual((sc[0][4], sc[2][3], sc[2][4]), (3.0, 3.0, 6.0))
+        self.assertAlmostEqual(sc[-1][2], 40.0, places=6)
+        self.assertEqual(sc[-1][4], 10.0)
+
+    def test_coffee_without_sections(self) -> None:
+        sc = schedule.build_schedule(10.0, [], 20.0, coffee_s=5.0)
+        self.assertEqual([g[0] for g in sc], ["walk", "coffee", "walk"])
+        self.assertAlmostEqual(sc[-1][2], 20.0, places=6)
+
+    def test_coffee_invalid_ignored(self) -> None:
+        ss = [(2.0, 5.0, True)]
+        base = schedule.build_schedule(10.0, ss, 30.0)
+        for cs in (3.0, 2.0, 5.0, 0.0, 10.0, -1.0, 11.0):
+            self.assertEqual(schedule.build_schedule(10.0, ss, 30.0, cs), base, cs)
+
+    def test_legacy_without_rope_coffee(self) -> None:
+        sc = schedule.build_schedule(10.0, [], 15.0, coffee_s=None)
+        self.assertEqual(sc, [("walk", 0.0, 15.0, 0.0, 10.0, -1)])
 
     def test_schedule_at_empty(self) -> None:
         self.assertEqual(schedule.schedule_at([], 3.0), ("walk", 0.0, 1.0))
@@ -134,6 +177,47 @@ class AirRopeShapeTest(unittest.TestCase):
             self.assertEqual(f.line[-1], self.p1)
         self.assertGreater(len(a.line), len(b.line))
         self.assertEqual(self._shape("rope_stow", 1.0).line, [])
+
+
+def _flat(n: int = 30) -> Track:
+    return Track([(i * 0.3, 0.0, 0.0) for i in range(n)], [(0.0, 0.0, 1.0)] * n, 1.0)
+
+
+def _steep(n: int = 30) -> Track:
+    return Track([(i * 0.3, 0.0, 0.0) for i in range(n)], [(1.0, 0.0, 0.0)] * n, 1.0)
+
+
+class FindCoffeeSpotTest(unittest.TestCase):
+    def test_flat_returns_center(self) -> None:
+        tr = _flat()
+        s = schedule.find_coffee_spot(tr, [], 1.0)
+        assert s is not None
+        self.assertAlmostEqual(s, tr.length / 2, places=6)
+
+    def test_steep_none(self) -> None:
+        self.assertIsNone(schedule.find_coffee_spot(_steep(), [], 1.0))
+
+    def test_degenerate_none(self) -> None:
+        tr = Track([(0.0, 0.0, 0.0)], [(0.0, 0.0, 1.0)], 1.0)
+        self.assertIsNone(schedule.find_coffee_spot(tr, [], 1.0))
+
+    def test_too_short_flat_none(self) -> None:
+        # 平坦部 (弧長 3.0..4.2) は長さ 1.2 < 1.5H + 余白で足りない
+        n = 30
+        nrm = [(1.0, 0.0, 0.0)] * n
+        for i in range(10, 15):
+            nrm[i] = (0.0, 0.0, 1.0)
+        tr = Track([(i * 0.3, 0.0, 0.0) for i in range(n)], nrm, 1.0)
+        self.assertIsNone(schedule.find_coffee_spot(tr, [], 1.0))
+
+    def test_avoids_rope_section(self) -> None:
+        tr = _flat(60)  # 長さ 17.7
+        L = tr.length
+        sec = (L / 2 - 1.0, L / 2 + 1.0, True)
+        s = schedule.find_coffee_spot(tr, [sec], 1.0)
+        assert s is not None
+        self.assertTrue(s <= sec[0] - 1.0 - 0.75 + 1e-9 or s >= sec[1] + 1.0 + 0.75 - 1e-9)
+        self.assertTrue(0.25 * L - 1e-9 <= s <= 0.75 * L + 1e-9)
 
 
 if __name__ == "__main__":
