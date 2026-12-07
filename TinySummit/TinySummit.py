@@ -25,8 +25,6 @@ _PANEL_ID = "SolidScriptsAddinsPanel"
 _FRAME_EVENT_ID = "kantoku_TinySummit_frame"
 # 山にするボディを選択する入力の ID。
 _BODY_ID = "tiny_summit_bodies"
-# 出発点にするボディ (クリック位置から出発) を選択する入力の ID。
-_START_ID = "tiny_summit_start"
 
 # Fusion に登録したハンドラを保持し、GC による解除を防ぐ。
 _handlers: list = []
@@ -143,7 +141,7 @@ class _PreSelectHandler(adsk.core.SelectionEventHandler):
     def notify(self, args: Any) -> None:
         """使えるソリッドボディだけを選択可能にする。"""
         try:
-            if args.activeInput.id in (_BODY_ID, _START_ID):
+            if args.activeInput.id == _BODY_ID:
                 args.isSelectable = fusion_io.usable_body(args.selection.entity)
         except Exception:
             args.isSelectable = False
@@ -212,11 +210,6 @@ def _on_command_created(args: Any) -> None:
     )
     selection.addSelectionFilter("SolidBodies")
     selection.setSelectionLimits(1, 0)
-    start = command.commandInputs.addSelectionInput(
-        _START_ID, tr("start_label"), tr("start_prompt")
-    )
-    start.addSelectionFilter("SolidBodies")
-    start.setSelectionLimits(0, 1)
     command.okButtonText = tr("ok_button")
 
     session: dict = {"handlers": []}
@@ -234,20 +227,15 @@ def _on_command_created(args: Any) -> None:
 
 def _on_execute(args: Any) -> None:
     """選択したボディで登山を開始する。"""
-    inputs = args.command.commandInputs
-    bodies = fusion_io.unique_bodies(inputs.itemById(_BODY_ID))
+    body_input = args.command.commandInputs.itemById(_BODY_ID)
+    bodies = fusion_io.unique_bodies(body_input)
     if not bodies:
         return
-    start_point = None
-    start_input = inputs.itemById(_START_ID)
-    if start_input is not None and start_input.selectionCount > 0:
-        sel = start_input.selection(0)
-        body, p = sel.entity, sel.point
+    try:
+        p = body_input.selection(0).point
         start_point = (p.x, p.y, p.z)
-        if fusion_io.usable_body(body) and not any(
-            fusion_io.same_proxy(body, old) for old in bodies
-        ):
-            bodies.append(body)
+    except Exception:
+        start_point = None
     _start_expedition(bodies, start_point)
 
 

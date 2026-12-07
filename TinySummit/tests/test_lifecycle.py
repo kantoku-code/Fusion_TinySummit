@@ -93,11 +93,10 @@ class _CommandInputs:
     def __init__(self) -> None:
         self.calls: list = []
         self.selection = _SelectionInput()
-        self.start = _SelectionInput()
 
     def addSelectionInput(self, *args):
         self.calls.append(args)
-        return self.selection if len(self.calls) == 1 else self.start
+        return self.selection
 
 
 def _command():
@@ -263,22 +262,17 @@ class TinySummitLifecycleTest(unittest.TestCase):
         addin.run(None)
         command = self._create_command()
         self.assertEqual(
-            (addin._BODY_ID, "山", "山にするソリッドボディを選択 (複数可)"),
+            (
+                addin._BODY_ID,
+                "山",
+                "山にするソリッドボディを選択 (複数可・最初に選んだボディのクリック位置から出発)",
+            ),
             command.commandInputs.calls[0],
         )
         selection = command.commandInputs.selection
         self.assertEqual(["SolidBodies"], selection.filters)
         self.assertEqual((1, 0), selection.limits)
-        self.assertEqual(
-            (
-                addin._START_ID,
-                "出発点",
-                "出発するボディをクリック (クリック位置から出発・省略可)",
-            ),
-            command.commandInputs.calls[1],
-        )
-        self.assertEqual(["SolidBodies"], command.commandInputs.start.filters)
-        self.assertEqual((0, 1), command.commandInputs.start.limits)
+        self.assertEqual(1, len(command.commandInputs.calls))
         self.assertEqual("登山開始", command.okButtonText)
         self.assertEqual(1, len(addin._sessions))
         self.assertEqual(5, len(addin._sessions[0]["handlers"]))
@@ -334,40 +328,41 @@ class TinySummitLifecycleTest(unittest.TestCase):
         self.assertIsNone(addin._expedition)
         addin.stop(None)
 
-    def _execute_with_start(self, start_body, mountain):
-        point = types.SimpleNamespace(x=1.0, y=2.0, z=3.0)
-        sel = types.SimpleNamespace(entity=start_body, point=point)
-        start_input = types.SimpleNamespace(selectionCount=1, selection=lambda i: sel)
-        inputs = types.SimpleNamespace(
-            itemById=lambda i: "input" if i == addin._BODY_ID else start_input
+    def _execute_with_selection(self, selections):
+        body_input = types.SimpleNamespace(
+            selectionCount=len(selections), selection=lambda i: selections[i]
         )
         args = types.SimpleNamespace(
-            command=types.SimpleNamespace(commandInputs=inputs)
+            command=types.SimpleNamespace(
+                commandInputs=types.SimpleNamespace(itemById=lambda _i: body_input)
+            )
         )
-        with (
-            mock.patch.object(addin.fusion_io, "unique_bodies", return_value=mountain),
-            mock.patch.object(addin.fusion_io, "usable_body", return_value=True),
-            mock.patch.object(
-                addin.fusion_io, "same_proxy", side_effect=lambda x, y: x is y
-            ),
+        with mock.patch.object(
+            addin.fusion_io, "unique_bodies", return_value=[object()]
         ):
             addin._on_execute(args)
         return _FakeExpedition.instances[-1]
 
-    def test_execute_with_start_appends_body_at_end(self) -> None:
+    def test_execute_start_point_is_first_selection_point(self) -> None:
         addin.run(None)
-        a, start = object(), object()
-        exp = self._execute_with_start(start, [a])
-        self.assertEqual([a, start], exp.bodies)
+        first = types.SimpleNamespace(point=types.SimpleNamespace(x=1.0, y=2.0, z=3.0))
+        second = types.SimpleNamespace(point=types.SimpleNamespace(x=9.0, y=9.0, z=9.0))
+        exp = self._execute_with_selection([first, second])
         self.assertEqual((1.0, 2.0, 3.0), exp.start_point)
         addin.stop(None)
 
-    def test_execute_with_start_already_in_bodies_not_duplicated(self) -> None:
+    def test_execute_start_point_none_when_point_unusable(self) -> None:
         addin.run(None)
-        a = object()
-        exp = self._execute_with_start(a, [a])
-        self.assertEqual([a], exp.bodies)
-        self.assertEqual((1.0, 2.0, 3.0), exp.start_point)
+        exp = self._execute_with_selection([types.SimpleNamespace(point=None)])
+        self.assertIsNone(exp.start_point)
+
+        class _Broken:
+            @property
+            def point(self):
+                raise RuntimeError("no point")
+
+        exp = self._execute_with_selection([_Broken()])
+        self.assertIsNone(exp.start_point)
         addin.stop(None)
 
     def test_frame_filters_run_id(self) -> None:
