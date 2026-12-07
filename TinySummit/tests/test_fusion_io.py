@@ -352,5 +352,40 @@ class UserLanguageCodeTest(unittest.TestCase):
             self.assertEqual(fusion_io.user_language_code(), "en")
 
 
+class PickedPointTest(unittest.TestCase):
+    """picked_point が表面上の点だけを返すことを検証する。"""
+
+    _ENUM = types.SimpleNamespace(
+        PointOnPointContainment=0, PointInsidePointContainment=1
+    )
+
+    def _check(self, containment: Any) -> Any:
+        """pointContainment の結果を指定して picked_point を呼ぶ。"""
+        point = _P(1.0, 2.0, 3.0)
+
+        def contain(_p: Any) -> Any:
+            """指定された結果を返す (例外なら送出する) 代役。"""
+            if isinstance(containment, Exception):
+                raise containment
+            return containment
+
+        sel = types.SimpleNamespace(
+            point=point, entity=types.SimpleNamespace(pointContainment=contain)
+        )
+        with mock.patch.object(
+            fusion_io.fusion, "PointContainment", self._ENUM, create=True
+        ):
+            return fusion_io.picked_point(sel)
+
+    def test_on_surface_returns_coordinates(self) -> None:
+        self.assertEqual((1.0, 2.0, 3.0), self._check(0))
+
+    def test_off_surface_returns_none(self) -> None:
+        self.assertIsNone(self._check(1))
+
+    def test_exception_returns_none(self) -> None:
+        self.assertIsNone(self._check(RuntimeError("boom")))
+
+
 if __name__ == "__main__":
     unittest.main()

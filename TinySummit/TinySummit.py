@@ -248,8 +248,7 @@ def _on_execute(args: Any) -> None:
     if not bodies:
         return
     try:
-        p = body_input.selection(0).point
-        start_point = (p.x, p.y, p.z)
+        start_point = fusion_io.picked_point(body_input.selection(0))
     except Exception:
         start_point = None
     _start_expedition(bodies, start_point)

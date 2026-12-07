@@ -415,17 +415,39 @@ class TinySummitLifecycleTest(unittest.TestCase):
             addin._on_execute(args)
         return _FakeExpedition.instances[-1]
 
+    @staticmethod
+    def _picked(x: float, y: float, z: float, containment: int) -> Any:
+        """pointContainment の結果を固定した選択の代役を返す。"""
+        return types.SimpleNamespace(
+            point=types.SimpleNamespace(x=x, y=y, z=z),
+            entity=types.SimpleNamespace(pointContainment=lambda _p: containment),
+        )
+
+    def _execute_with_enum(self, selections: list[Any]) -> _FakeExpedition:
+        """PointContainment の定数を差し替えて実行ハンドラーを呼ぶ。"""
+        enum = types.SimpleNamespace(PointOnPointContainment=0)
+        with mock.patch.object(
+            addin.fusion_io.fusion, "PointContainment", enum, create=True
+        ):
+            return self._execute_with_selection(selections)
+
     def test_execute_start_point_is_first_selection_point(self) -> None:
         addin.run(None)
-        first = types.SimpleNamespace(point=types.SimpleNamespace(x=1.0, y=2.0, z=3.0))
-        second = types.SimpleNamespace(point=types.SimpleNamespace(x=9.0, y=9.0, z=9.0))
-        exp = self._execute_with_selection([first, second])
+        first = self._picked(1.0, 2.0, 3.0, 0)
+        second = self._picked(9.0, 9.0, 9.0, 0)
+        exp = self._execute_with_enum([first, second])
         self.assertEqual((1.0, 2.0, 3.0), exp.start_point)
+        addin.stop(None)
+
+    def test_execute_start_point_none_when_off_surface(self) -> None:
+        addin.run(None)
+        exp = self._execute_with_enum([self._picked(1.0, 2.0, 3.0, 1)])
+        self.assertIsNone(exp.start_point)
         addin.stop(None)
 
     def test_execute_start_point_none_when_point_unusable(self) -> None:
         addin.run(None)
-        exp = self._execute_with_selection([types.SimpleNamespace(point=None)])
+        exp = self._execute_with_enum([types.SimpleNamespace(point=None)])
         self.assertIsNone(exp.start_point)
 
         class _Broken:

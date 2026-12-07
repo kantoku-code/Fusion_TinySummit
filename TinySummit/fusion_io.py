@@ -80,6 +80,21 @@ def unique_bodies(sel_input: Any) -> list:
     return bodies
 
 
+def picked_point(selection: Any) -> Vec | None:
+    """選択の点がボディ表面上にあるときだけ、その座標を返す。
+
+    ブラウザからの選択などで point が実際のピック位置でない場合は None を返す。
+    """
+    try:
+        p = selection.point
+        body = selection.entity
+        if body.pointContainment(p) == fusion.PointContainment.PointOnPointContainment:
+            return (p.x, p.y, p.z)
+    except Exception:
+        pass
+    return None
+
+
 def union_diag(bodies: list) -> float:
     """全ボディの bounding box を合成した対角線長を返す。"""
     lo = [float("inf")] * 3
