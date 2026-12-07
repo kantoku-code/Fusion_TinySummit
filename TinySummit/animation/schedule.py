@@ -22,17 +22,23 @@ Seg = tuple[str, float, float, float, float, int]  # (kind, t0, t1, s0, s1, sec)
 
 
 def build_schedule(
-    track_len: float, sections: list, duration: float, coffee_s: float | None = None
+    track_len: float,
+    sections: list,
+    duration: float,
+    coffee_s: float | None = None,
+    speed: float | None = None,
 ) -> list:
     """[(kind, t0, t1, s0, s1, sec)]。
 
     kind: walk / rope_setup / rope / rope_stow / rest / coffee (sec は区間 index、walk・coffee・rest は -1)。
-    rest は各 rope_stow の直後 (T_REST、位置固定)。coffee は coffee_s が「どのロープ区間にも含まれない
+    各 rope_stow の直後は位置固定で休む: 壁を降りた後は rest (T_REST、立ったまま)、
+    壁を登った後と空中区間の後は coffee (T_COFFEE、座ってコーヒー)。さらに coffee_s が「どのロープ区間にも含まれない
     歩行範囲の内部 (端点を除く)」にあるときだけ有効で、その位置で歩行を分割して T_COFFEE 休む。
     無効な coffee_s は無視する (時間も差し引かない)。
-    歩行速度 v は、全体の所要時間が duration になるよう解く (固定時間を除いた分母は最小 5 秒)。
+    移動 (歩行 + ロープ登攀) の標準時間は、歩行速度 speed での所要時間とし、duration を上限とする
+    (長い経路ではそのときだけ速める)。speed 省略時は標準時間 = duration。
+    rope_setup・rope_stow・rest・coffee の固定時間は標準時間に上乗せする。
     """
-    n = len(sections)
     l_rope = sum(b - a for a, b, *_ in sections)
     l_walk = max(0.0, track_len - l_rope)
     if coffee_s is not None and not (
@@ -40,11 +46,9 @@ def build_schedule(
         and not any(a - 1e-9 <= coffee_s <= b + 1e-9 for a, b, *_ in sections)
     ):
         coffee_s = None
-    fixed = n * (T_ROPE_SETUP + T_ROPE_STOW + T_REST) + (
-        T_COFFEE if coffee_s is not None else 0.0
-    )
-    den = max(5.0, duration - fixed) if fixed > 0 else duration
-    v = (l_walk + l_rope / ROPE_SPEED) / den
+    base = l_walk + l_rope / ROPE_SPEED  # 歩行換算の移動距離
+    t_move = duration if speed is None or speed <= 0.0 else min(duration, base / speed)
+    v = base / t_move if t_move > 1e-12 else 0.0
     if v < 1e-12:
         v = 1.0
     sched: list = []
@@ -74,10 +78,18 @@ def build_schedule(
         add("rope_setup", T_ROPE_SETUP, a, a, i)
         add("rope", (b - a) / (v * ROPE_SPEED), a, b, i)
         add("rope_stow", T_ROPE_STOW, b, b, i)
-        add("rest", T_REST, b, b, -1)
+        if _wall_descent(sections[i]):
+            add("rest", T_REST, b, b, -1)
+        else:
+            add("coffee", T_COFFEE, b, b, -1)
         cur = b
     walk_to(track_len)
     return sched
+
+
+def _wall_descent(section: tuple) -> bool:
+    """壁をロープで降りる区間 (空中区間でなく ascending が偽) か判定する。"""
+    return not is_air(section) and len(section) > 2 and not section[2]
 
 
 def sched_find(sched: list, t: float) -> tuple:

@@ -7,7 +7,10 @@ import math
 from dataclasses import dataclass
 
 UP = (0.0, 0.0, 1.0)
-DURATION = 15.0
+DURATION = (
+    30.0  # 移動 (歩行 + ロープ登攀) の標準時間の上限 (s)。固定動作の時間は別に上乗せ
+)
+WALK_SPEED_H = 1.0  # 普段の歩行速度 (H/s)。標準時間が DURATION を超えるときだけ速める
 T_READY = 0.8
 SIZE_RATIO = 0.04  # H = diag * SIZE_RATIO
 EDGE_RATIO = 1.0 / 40.0  # maxSideLength = diag * EDGE_RATIO
@@ -63,7 +66,7 @@ T_CELEBRATE = 2.0  # a1 L1526 animate_summit: t_cel
 T_SPAWN = 0.5  # 登山家が現れる時間
 T_FLAG_DRAW = 1.0  # リュックから旗を取り出す時間
 T_IDLE = 3.0  # 万歳後に旗の横で待機する時間
-T_REST = 1.0  # ロープ登攀後の一休み
+T_REST = 2.0  # ロープ登攀後の一休み (疲れている)
 T_COFFEE = 3.0  # コーヒー休憩
 T_WAVE = 2.5  # 経路が無いときに手を振る時間
 HIKE_DEG = 15.0  # これ以上の斜面角で HIKE

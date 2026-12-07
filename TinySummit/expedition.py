@@ -295,7 +295,13 @@ class Expedition:
         s = self.settings
         self.plan = plan
         coffee_s = find_coffee_spot(plan.track, plan.sections, plan.H)
-        schedule = build_schedule(plan.track.length, plan.sections, s.duration, coffee_s)
+        schedule = build_schedule(
+            plan.track.length,
+            plan.sections,
+            s.duration,
+            coffee_s,
+            config.WALK_SPEED_H * plan.H,
+        )
         sched_total = schedule[-1][2] if schedule else 0.0
         # 周回は最大 2 周分
         self.cap = (

@@ -384,14 +384,14 @@ class MotionTest(unittest.TestCase):
         self.assertGreater(dn, -0.15)
         self.assertLess(dn, 0.05)
 
-    def test_rope_motion_and_rest(self) -> None:
+    def test_rope_motion_and_coffee(self) -> None:
         res = _run(_make(_wall()))
         for _, o in res:
             if o.rope is not None:
                 self.assertIs(o.motion, Motion.ROPE)
         ms = [o.motion for _, o in res if o.phase == Phase.CLIMB]
         i = max(i for i, m in enumerate(ms) if m is Motion.ROPE)
-        self.assertIn(Motion.REST, ms[i:])
+        self.assertIn(Motion.COFFEE, ms[i:])
 
     def _hand(self, sched: list, track: Track | None = None) -> ClimbStateMachine:
         return ClimbStateMachine(track or _flat(), [], sched, H, None, None)
