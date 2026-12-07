@@ -673,6 +673,65 @@ class ExpeditionTest(unittest.TestCase):
         self.assertEqual(self.box_texts(), [])
         self.assertEqual(len(self.ended), 1)
 
+    def _make_stuck_plan(self) -> expedition.Expedition:
+        """経路探索ジョブが終わらないまま plan 段階に入った Expedition を返す。"""
+
+        class _StuckJob(_Job):
+            def start(self) -> None:
+                """完了しないまま開始だけ行う。"""
+
+        p = mock.patch.object(expedition, "BackgroundJob", _StuckJob)
+        p.start()
+        self.addCleanup(p.stop)
+        exp = self.make()
+        for i in range(5):
+            exp.on_frame(exp.t_start + 1.0 + i)
+            if exp.stage == "plan":
+                return exp
+        self.fail(f"stage={exp.stage}")
+
+    def test_plan_timeout_goes_to_wave(self) -> None:
+        exp = self._make_stuck_plan()
+        with mock.patch.object(config, "PLAN_TIMEOUT_S", 0.0):
+            exp.on_frame(exp.t_start + 10.0)
+        self.assertIn("job.cancel", CALLS)
+        self.assertEqual(exp.stage, "animate")
+        self.assertTrue(exp.wave)
+
+    def test_plan_within_limit_keeps_waiting(self) -> None:
+        exp = self._make_stuck_plan()
+        with mock.patch.object(config, "PLAN_TIMEOUT_S", 1000.0):
+            exp.on_frame(exp.t_start + 10.0)
+        self.assertEqual(exp.stage, "plan")
+        self.assertNotIn("job.cancel", CALLS)
+
+    def test_plan_timeout_without_spot_is_no_route(self) -> None:
+        self.spot = None
+        exp = self._make_stuck_plan()
+        with mock.patch.object(config, "PLAN_TIMEOUT_S", 0.0):
+            exp.on_frame(exp.t_start + 10.0)
+        self.assertEqual(exp.stage, "closed")
+        self.assertEqual(self.box_texts(), [tr("no_route")])
+
+    def test_progress_bar_shown_and_hidden(self) -> None:
+        bar_calls: list = []
+        self.app.userInterface.progressBar = SimpleNamespace(
+            showBusy=lambda text: bar_calls.append(("busy", text)),
+            hide=lambda: bar_calls.append(("hide",)),
+        )
+        exp = self.make()
+        self.assertEqual(bar_calls, [("busy", tr("planning"))])
+        self.run_until_animate(exp)
+        self.assertEqual(bar_calls[-1], ("hide",))
+        exp.abort("stopped")
+        self.assertEqual(bar_calls.count(("hide",)), 2)
+
+    def test_without_progress_bar_does_not_raise(self) -> None:
+        exp = self.make()
+        self.run_until_animate(exp)
+        exp.abort("stopped")
+        self.assertEqual(exp.stage, "closed")
+
     def test_no_route_none_creates_no_group(self) -> None:
         self.plan_result = None
         self.spot = None

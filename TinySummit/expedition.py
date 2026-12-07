@@ -104,6 +104,7 @@ class Expedition:
         self.wave = False
         self._eye: Vec = (0.0, 0.0, 0.0)
         self.t_mesh = 0.0
+        self.t_plan0 = 0.0
         self.t_anim0 = 0.0
         self._gen: Any = None
         self._t_prepare0 = 0.0
@@ -130,6 +131,7 @@ class Expedition:
         )
         self.stage = "prepare"
         self.ticker.start()
+        self._show_busy()
 
     def on_frame(self, now: float) -> None:
         """フレームイベントごとに 1 ステップ進める。例外は握りつぶさず後始末する。"""
@@ -282,12 +284,17 @@ class Expedition:
             name="TinySummitPlan",
         )
         self.stage = "plan"
+        self.t_plan0 = time.perf_counter()
         self.job.start()
 
     def _plan(self) -> None:
         """経路探索ジョブの完了を待ち、結果に応じて次へ進む。"""
         job = self.job
-        if job is None or not job.done:
+        if job is None:
+            return
+        if not job.done:
+            if time.perf_counter() - self.t_plan0 > config.PLAN_TIMEOUT_S:
+                self._plan_timeout()
             return
         if job.error:
             self._close("error")
@@ -303,6 +310,32 @@ class Expedition:
         else:
             self._setup(job.result)
 
+    def _plan_timeout(self) -> None:
+        """経路探索が上限時間を超えたとき、ジョブを中断して手を振る演出へ切り替える。"""
+        if self.job is not None:
+            self.job.cancel()
+        spot = wave_spot(self.mesh, self._eye, self.settings.size_ratio, self.start_point)
+        if isinstance(spot, WaveSpot):
+            self._setup_wave(spot)
+        else:
+            self._stop_ticker()
+            self._message(tr("no_route"))
+            self._close("no_route")
+
+    def _show_busy(self) -> None:
+        """進捗バーに待機表示を出す。失敗しても無視する。"""
+        try:
+            self.ui.progressBar.showBusy(tr("planning"))
+        except Exception:
+            pass
+
+    def _hide_busy(self) -> None:
+        """進捗バーを隠す。失敗しても無視する。"""
+        try:
+            self.ui.progressBar.hide()
+        except Exception:
+            pass
+
     def _setup_wave(self, spot: WaveSpot) -> None:
         """経路が無いとき、手を振るだけのアニメーション段階へ入る (カメラは触らない)。"""
         self.wave = True
@@ -312,6 +345,7 @@ class Expedition:
         self.scene = Scene(self.group, spot.H, self.settings)
         self.sm = WaveStateMachine(spot.pos, spot.normal, spot.H, self._eye, self.hooks)
         self.t_anim0 = time.perf_counter()
+        self._hide_busy()
         self.stage = "animate"
 
     def _setup(self, plan: RoutePlan) -> None:
@@ -380,6 +414,7 @@ class Expedition:
         )
         self._run_extensions()
         self.t_anim0 = time.perf_counter()
+        self._hide_busy()
         self.stage = "animate"
 
     def _draw_debug_markers(self, plan: RoutePlan) -> None:
@@ -479,6 +514,7 @@ class Expedition:
         if self.stage == "closed":
             return
         self.stage = "closed"
+        self._hide_busy()
         self._safe(self._stop_ticker)
         self._safe(lambda: self._stop_job(reason))
         self._safe(self._delete_group)

@@ -17,6 +17,7 @@ SIZE_RATIO = 0.04  # H = diag * SIZE_RATIO
 EDGE_RATIO = 1.0 / 40.0  # maxSideLength = diag * EDGE_RATIO
 MAX_TRIS = 60_000
 SEARCH_TIMEOUT = 8.0
+PLAN_TIMEOUT_S = 20.0  # 経路探索 (plan 段階) 全体の上限時間 (s)。超えたら手を振る演出にする
 W_SLOPE = 1.5
 W_DOWN = 3.0
 W_PROHIBIT = 30.0
