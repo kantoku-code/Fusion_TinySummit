@@ -15,7 +15,7 @@ from TinySummit.core import matrix, vec
 class ImportWithoutAdskTest(unittest.TestCase):
     def test_pure_modules_do_not_import_adsk(self) -> None:
         self.assertEqual(config.GROUP_ID, "TinySummit.v1")
-        self.assertEqual(messages.tr("ok_button"), "登山開始")
+        self.assertEqual(messages.tr("ok_button"), messages.MESSAGES["en"]["ok_button"])
         self.assertIsNotNone(vec.ZERO)
         self.assertIsNotNone(matrix.M16)
 

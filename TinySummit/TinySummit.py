@@ -15,7 +15,7 @@ import adsk.fusion
 
 from . import config, fusion_io
 from .expedition import Expedition
-from .messages import tr
+from .messages import set_language, tr
 
 # Fusion に登録するコマンドの一意な ID。
 _COMMAND_ID = "kantoku_TinySummit"
@@ -295,6 +295,7 @@ def _on_document_closing(document: Any) -> None:
 def run(context: dict) -> None:
     """TinySummit コマンドを Fusion のツールバーへ登録する。"""
     try:
+        set_language(fusion_io.user_language_code())
         app = adsk.core.Application.get()
         ui = app.userInterface
         if _handlers:

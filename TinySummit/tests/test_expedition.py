@@ -14,6 +14,7 @@ _support.install_fake_adsk()
 
 from TinySummit import config, expedition  # noqa: E402
 from TinySummit.core.route import MountainMesh, WaveSpot  # noqa: E402
+from TinySummit import messages  # noqa: E402
 from TinySummit.messages import tr  # noqa: E402
 
 CALLS: list[str] = []
@@ -368,6 +369,7 @@ class ExpeditionTest(unittest.TestCase):
         self.assertGreaterEqual(self.tickers[0].frame_done_count, 5)
 
     def test_debug_summary_and_multi_name(self) -> None:
+        self.use_japanese()
         self.bodies = [_Entity("A"), _Entity("B"), _Entity("C")]
         exp = self.make(debug=True, show_trail=True)
         self.run_until_animate(exp)
@@ -383,6 +385,12 @@ class ExpeditionTest(unittest.TestCase):
         self.assertIn("ロープ長: 15.0 mm", text)
         self.assertIn("A 山 ほか 2 つ", text)
         self.assertEqual(exp.scene.title, tr("summit_title"))
+
+    def use_japanese(self) -> None:
+        """日本語の固定文字列を検証するテスト用に言語を切り替える。"""
+        saved = messages.current_language()
+        messages.set_language("ja")
+        self.addCleanup(messages.set_language, saved)
 
     def test_events_passed_to_state_machine(self) -> None:
         exp = self.make()
@@ -412,6 +420,7 @@ class ExpeditionTest(unittest.TestCase):
         self.assertIn("snow, bear", self.box_texts()[0])
 
     def test_debug_summary_no_events(self) -> None:
+        self.use_japanese()
         self.fake_events = []
         exp = self.make(debug=True)
         self.run_until_animate(exp)

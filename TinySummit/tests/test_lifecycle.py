@@ -22,6 +22,9 @@ except Exception:  # expedition.py が未実装・未完成でもテストでき
 
 addin = importlib.import_module("TinySummit.TinySummit")
 
+from TinySummit import messages  # noqa: E402
+from TinySummit.messages import tr  # noqa: E402
+
 
 class _Event:
     def __init__(self) -> None:
@@ -147,6 +150,7 @@ class _FakeExpedition:
 
 class TinySummitLifecycleTest(unittest.TestCase):
     def setUp(self) -> None:
+        self._language = messages.current_language()
         addin._handlers.clear()
         addin._sessions.clear()
         addin._custom_event_ids.clear()
@@ -183,6 +187,7 @@ class TinySummitLifecycleTest(unittest.TestCase):
             patch.start()
 
     def tearDown(self) -> None:
+        messages.set_language(self._language)
         for patch in reversed(self.patches):
             patch.stop()
         addin._handlers.clear()
@@ -264,8 +269,8 @@ class TinySummitLifecycleTest(unittest.TestCase):
         self.assertEqual(
             (
                 addin._BODY_ID,
-                "山",
-                "山にするソリッドボディを選択 (複数可・最初に選んだボディのクリック位置から出発)",
+                tr("bodies_label"),
+                tr("bodies_prompt"),
             ),
             command.commandInputs.calls[0],
         )
@@ -273,7 +278,7 @@ class TinySummitLifecycleTest(unittest.TestCase):
         self.assertEqual(["SolidBodies"], selection.filters)
         self.assertEqual((1, 0), selection.limits)
         self.assertEqual(1, len(command.commandInputs.calls))
-        self.assertEqual("登山開始", command.okButtonText)
+        self.assertEqual(tr("ok_button"), command.okButtonText)
         self.assertEqual(1, len(addin._sessions))
         self.assertEqual(5, len(addin._sessions[0]["handlers"]))
         # デザインが無いときはメッセージのみでセッションを作らない。

@@ -10,7 +10,8 @@ from string import Formatter
 
 import _support  # noqa: F401  (sys.path を設定する)
 
-from TinySummit.messages import MESSAGES, tr
+from TinySummit import messages
+from TinySummit.messages import MESSAGES, USER_LANGUAGE_CODES, tr
 
 _ADDIN = Path(__file__).resolve().parent.parent
 
@@ -31,7 +32,24 @@ def _is_tr(func: ast.expr) -> bool:
     )
 
 
+def _fields(template: str) -> list[tuple[str, str]]:
+    """テンプレートの (フィールド名, 書式指定) を重複なしで返す。"""
+    return sorted(
+        {
+            (field, spec or "")
+            for _, field, spec, _ in Formatter().parse(template)
+            if field
+        }
+    )
+
+
 class MessagesTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._saved = messages.current_language()
+
+    def tearDown(self) -> None:
+        messages.set_language(self._saved)
+
     def test_tr_keys_exist(self) -> None:
         found = 0
         for path in _source_files():
@@ -46,23 +64,64 @@ class MessagesTest(unittest.TestCase):
                 ):
                     found += 1
                     self.assertIn(
-                        node.args[0].value, MESSAGES["ja"], f"{path}:{node.lineno}"
+                        node.args[0].value, MESSAGES["en"], f"{path}:{node.lineno}"
                     )
         self.assertGreaterEqual(found, 0)
 
+    def test_all_languages_have_same_keys(self) -> None:
+        keys = set(MESSAGES["en"])
+        for lang, table in MESSAGES.items():
+            with self.subTest(lang=lang):
+                self.assertEqual(set(table), keys)
+
+    def test_all_languages_have_same_placeholders(self) -> None:
+        for lang, table in MESSAGES.items():
+            for key, template in table.items():
+                with self.subTest(lang=lang, key=key):
+                    self.assertEqual(_fields(template), _fields(MESSAGES["en"][key]))
+
     def test_templates_format(self) -> None:
-        for key, template in MESSAGES["ja"].items():
-            values: dict[str, object] = {}
-            for _, field, spec, _ in Formatter().parse(template):
-                if field:
+        for lang in MESSAGES:
+            messages.set_language(lang)
+            for key, template in MESSAGES[lang].items():
+                values: dict[str, object] = {}
+                for field, spec in _fields(template):
                     values[field] = (
                         1.0 if spec and spec.endswith(("f", "e", "g")) else "x"
                     )
-            with self.subTest(key=key):
-                self.assertIsInstance(tr(key, **values), str)
+                with self.subTest(lang=lang, key=key):
+                    self.assertIsInstance(tr(key, **values), str)
+
+    def test_user_language_codes_covered(self) -> None:
+        self.assertEqual(len(USER_LANGUAGE_CODES), 15)
+        for code in USER_LANGUAGE_CODES.values():
+            self.assertIn(code, MESSAGES)
+        self.assertEqual(set(MESSAGES), set(USER_LANGUAGE_CODES.values()))
+
+    def test_title_font(self) -> None:
+        self.assertEqual(MESSAGES["ja"]["title_font"], "Meiryo")
+        self.assertEqual(MESSAGES["ko"]["title_font"], "Malgun Gothic")
+        self.assertEqual(MESSAGES["zh-CN"]["title_font"], "Microsoft YaHei")
+        self.assertEqual(MESSAGES["zh-TW"]["title_font"], "Microsoft JhengHei")
+        self.assertEqual(MESSAGES["de"]["title_font"], "Arial")
 
     def test_tr_without_values_is_raw(self) -> None:
-        self.assertEqual(tr("mountain_multi"), MESSAGES["ja"]["mountain_multi"])
+        messages.set_language("en")
+        self.assertEqual(tr("mountain_multi"), MESSAGES["en"]["mountain_multi"])
+
+    def test_language_switch_and_fallback(self) -> None:
+        messages.set_language("ja")
+        self.assertEqual(tr("ok_button"), "登山開始")
+        messages.set_language("xx")  # 未対応コードは無視する
+        self.assertEqual(messages.current_language(), "ja")
+        # 現在の言語に無いキーは en にフォールバックする
+        saved = MESSAGES["ja"].pop("ok_button")
+        try:
+            self.assertEqual(tr("ok_button"), MESSAGES["en"]["ok_button"])
+        finally:
+            MESSAGES["ja"]["ok_button"] = saved
+        with self.assertRaises(KeyError):
+            tr("no_such_key")
 
 
 if __name__ == "__main__":

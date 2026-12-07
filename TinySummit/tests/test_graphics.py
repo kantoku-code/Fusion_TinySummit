@@ -10,7 +10,7 @@ import _support
 
 _support.install_fake_adsk()
 
-from TinySummit import config  # noqa: E402
+from TinySummit import config, messages  # noqa: E402
 from TinySummit.animation.camera_math import CameraFrame  # noqa: E402
 from TinySummit.animation.schedule import RopeFrame  # noqa: E402
 from TinySummit.character.model import build_climber  # noqa: E402
@@ -359,7 +359,9 @@ class SceneTest(unittest.TestCase):
         v.apply((1.0, 0.0, 2.0), cam)
         self.assertEqual(len(g.texts), 1)
         ent = g.texts[0]
-        self.assertEqual(ent.args[:3], (v.text, config.TITLE_FONT, config.TITLE_SIZE_H))
+        self.assertEqual(
+            ent.args[:3], (v.text, messages.tr("title_font"), config.TITLE_SIZE_H)
+        )
         self.assertIsNotNone(ent.billBoarding)
         self.assertIsNotNone(ent.color)
         self.assertEqual(ent.transform.a[3], -1.0)  # 中心 x=1 から幅 4 の半分だけ左

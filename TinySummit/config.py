@@ -67,7 +67,6 @@ COLORS = {
     "flower_center": (255, 210, 40),
     "title": (210, 40, 40),
 }
-TITLE_FONT = "Meiryo"  # 登頂記念テキストのフォント
 TITLE_SIZE_H = 0.4  # 登頂記念テキストの文字サイズ (H 単位)
 TITLE_HEIGHT_H = 2.0  # 登頂記念テキストの中心の高さ (足元から、H 単位)
 

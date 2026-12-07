@@ -251,5 +251,54 @@ class BodiesTest(unittest.TestCase):
         self.assertFalse(fusion_io.usable_body(_Body()))
 
 
+class UserLanguageCodeTest(unittest.TestCase):
+    @staticmethod
+    def _app(language):
+        prefs = types.SimpleNamespace(
+            generalPreferences=types.SimpleNamespace(userLanguage=language)
+        )
+        return types.SimpleNamespace(
+            get=lambda: types.SimpleNamespace(preferences=prefs)
+        )
+
+    def test_matching_enum(self) -> None:
+        enum = types.SimpleNamespace(EnglishLanguage=0, JapaneseLanguage=1)
+        with (
+            mock.patch.object(fusion_io.core, "UserLanguages", enum, create=True),
+            mock.patch.object(fusion_io.core, "Application", self._app(1), create=True),
+        ):
+            self.assertEqual(fusion_io.user_language_code(), "ja")
+
+    def test_missing_enum_name_is_skipped(self) -> None:
+        # 先頭付近の名前が enum に無くても後続の名前で判定できる
+        enum = types.SimpleNamespace(KoreanLanguage=7)
+        with (
+            mock.patch.object(fusion_io.core, "UserLanguages", enum, create=True),
+            mock.patch.object(fusion_io.core, "Application", self._app(7), create=True),
+        ):
+            self.assertEqual(fusion_io.user_language_code(), "ko")
+
+    def test_no_match_and_exception_fall_back_to_en(self) -> None:
+        enum = types.SimpleNamespace(JapaneseLanguage=1)
+        with (
+            mock.patch.object(fusion_io.core, "UserLanguages", enum, create=True),
+            mock.patch.object(
+                fusion_io.core, "Application", self._app(99), create=True
+            ),
+        ):
+            self.assertEqual(fusion_io.user_language_code(), "en")
+
+        def boom():
+            raise RuntimeError("no app")
+
+        with mock.patch.object(
+            fusion_io.core,
+            "Application",
+            types.SimpleNamespace(get=boom),
+            create=True,
+        ):
+            self.assertEqual(fusion_io.user_language_code(), "en")
+
+
 if __name__ == "__main__":
     unittest.main()

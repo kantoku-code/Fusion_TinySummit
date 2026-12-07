@@ -21,9 +21,10 @@ from ..character.props import (
     snow_coords,
     snow_mesh,
 )
-from ..config import COLORS, TITLE_FONT, TITLE_SIZE_H, UP
+from ..config import COLORS, TITLE_SIZE_H, UP
 from ..core.matrix import M16, m_trans
 from ..core.vec import ZERO, Vec, v_add, v_cross, v_norm, v_scale, v_sub
+from ..messages import tr
 from .primitives import add_part, apply_m, effect
 
 if TYPE_CHECKING:
@@ -317,7 +318,7 @@ class TitleView:
     def _create(self) -> None:
         size = TITLE_SIZE_H * self.H
         self.ent = self.group.addText(
-            self.text, TITLE_FONT, size, core.Matrix3D.create()
+            self.text, tr("title_font"), size, core.Matrix3D.create()
         )
         self.visible = True
         self.ent.color = fusion.CustomGraphicsSolidColorEffect.create(

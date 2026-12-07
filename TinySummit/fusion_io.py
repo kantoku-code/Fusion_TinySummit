@@ -6,10 +6,10 @@ from __future__ import annotations
 from collections.abc import Generator
 from typing import Any
 
-import adsk.core as core  # noqa: F401
+import adsk.core as core
 import adsk.fusion as fusion
 
-from . import config
+from . import config, messages
 from .core.mesh import (
     choose_assembly_transform,
     merge_bodies,
@@ -20,6 +20,19 @@ from .core.route import MountainMesh
 from .core.vec import Tri, Vec, v_cross, v_dot, v_sub
 
 _ATTEMPTS = 4  # a1 get_mesh の粗くして再試行する最大回数
+
+
+def user_language_code() -> str:
+    """Fusion の UI 言語に対応する言語コードを返す。判定できなければ "en"。"""
+    try:
+        current = core.Application.get().preferences.generalPreferences.userLanguage
+        for name, code in messages.USER_LANGUAGE_CODES.items():
+            member = getattr(core.UserLanguages, name, None)
+            if member is not None and member == current:
+                return code
+    except Exception:
+        pass
+    return messages.DEFAULT_LANGUAGE
 
 
 def usable_body(entity: Any) -> bool:
