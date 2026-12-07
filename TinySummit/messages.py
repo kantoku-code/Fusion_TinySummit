@@ -28,7 +28,7 @@ MESSAGES: dict[str, dict[str, str]] = {
             "メッシュ時間: {t_mesh:.2f} 秒\nアセンブリ: {branch}\n"
             "縫合リンク数: {stitched}\n平均 FPS: {fps:.1f}\n旗の再フィット: {cloth_refits}\n"
             "ロープ区間数: {rope_sections}\nロープ長: {rope_length:.1f} mm\n"
-            "ロープ線の再フィット: {rope_refits}"
+            "ロープ線の再フィット: {rope_refits}\nイベント: {events}"
         ),
         "stopped_debug": "中断: {reason}",
         "failed": "エラーが発生しました:\n{details}",

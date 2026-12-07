@@ -60,6 +60,11 @@ COLORS = {
     "rope": (139, 90, 43),
     "piton": (170, 170, 170),
     "mug": (245, 245, 240),
+    "bear": (90, 60, 35),
+    "snow": (250, 250, 255),
+    "stem": (60, 150, 60),
+    "petal": (240, 110, 170),
+    "flower_center": (255, 210, 40),
 }
 
 # --- 以下は a1 のリテラルを定数化したもの ---
@@ -72,10 +77,18 @@ T_IDLE = 3.0  # 万歳後に旗の横で待機する時間
 T_REST = 2.0  # ロープ登攀後の一休み (疲れている)
 T_COFFEE = 3.0  # コーヒー休憩
 T_WAVE = 2.5  # 経路が無いときに手を振る時間
+EVENT_PROB = 0.3  # 各イベント (雪・熊・花) を独立に起こす確率
+T_SNOW = 2.0  # 雪が降る時間 (歩きながら)
+SNOW_SPEED = 0.5  # 雪の間の歩行速度比
+SNOW_COUNT = 70  # 雪片の数
+T_BEAR_SURPRISE = 0.8  # 熊に驚く時間
+T_BEAR_FLEE = 2.0  # 熊から逃げる時間
+BEAR_FLEE_SPEED = 1.5  # 熊から逃げるときの歩行速度比 (戻りは等倍で同じ距離を歩く)
+T_FLOWER = 3.5  # 花を愛でる時間
+EVENT_GAP_H = 2.0  # イベント同士の最小間隔 (H 単位)
 HIKE_DEG = 15.0  # これ以上の斜面角で HIKE
 SCRAMBLE_DEG = 40.0  # これ以上の斜面角で SCRAMBLE
 MOTION_HYST_DEG = 4.0  # 歩行モード切替のヒステリシス幅
-COFFEE_FLAT_LEN_H = 1.5  # コーヒー休憩に必要な平坦区間の長さ (H 単位)
 STITCH_RATIO = 0.6  # a1 L1643: stitch_boundaries の半径 = 0.6 * mean_e (平均辺長比)
 MESH_TOL_RATIO = 1e-5  # a1 L916: merge_mesh の tol = max(diag * 1e-5, 1e-7)
 MESH_TOL_MIN = 1e-7  # a1 L916: 上記の下限 (絶対値)

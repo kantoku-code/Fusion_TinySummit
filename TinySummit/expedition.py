@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import random
 import time
 import traceback
 import uuid
@@ -14,7 +15,8 @@ import adsk.fusion as fusion
 from . import config
 from .animation.camera_math import FollowCamState
 from .animation.hooks import Hooks
-from .animation.schedule import build_schedule, find_coffee_spot
+from .animation.events import pick_events, place_events
+from .animation.schedule import build_schedule, move_speed
 from .animation.state_machine import (
     SUMMIT_SHOW,
     ClimbStateMachine,
@@ -104,6 +106,7 @@ class Expedition:
         self._t_prepare0 = 0.0
         self._first_frame = True
         self._in_frame = False
+        self.events: list = []
 
     # ------------------------------------------------------------------
     # 公開 API
@@ -294,13 +297,25 @@ class Expedition:
         """描画物・カメラ・状態機械を作ってアニメーション段階へ入る。"""
         s = self.settings
         self.plan = plan
-        coffee_s = find_coffee_spot(plan.track, plan.sections, plan.H)
+        speed = config.WALK_SPEED_H * plan.H
+        v = move_speed(plan.track.length, plan.sections, s.duration, speed)
+        picks = pick_events(
+            plan.track, plan.sections, plan.H, v, random.Random(), s.debug
+        )
         schedule = build_schedule(
             plan.track.length,
             plan.sections,
             s.duration,
-            coffee_s,
-            config.WALK_SPEED_H * plan.H,
+            speed=speed,
+            events=picks,
+        )
+        grid = getattr(plan, "occluder", None)
+        self.events = place_events(
+            plan.track,
+            schedule,
+            plan.H,
+            grid.first_hit if grid is not None else None,
+            v,
         )
         sched_total = schedule[-1][2] if schedule else 0.0
         # 周回は最大 2 周分
@@ -339,6 +354,7 @@ class Expedition:
             plan.snap,
             cam_state,
             self.hooks,
+            events=self.events,
         )
         self._run_extensions()
         self.t_anim0 = time.perf_counter()
@@ -425,6 +441,7 @@ class Expedition:
                 rope_sections=len(plan.sections),
                 rope_length=sum(b - a for a, b, *_ in plan.sections) * 10,
                 rope_refits=scene.rope_fallbacks + sm.rope_errors,
+                events=", ".join(e.kind for e in self.events) or "-",
             )
         return text
 

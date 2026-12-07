@@ -19,6 +19,8 @@ from ..config import (
     ORBIT_SEC,
     SCRAMBLE_DEG,
     T_ARRIVAL,
+    T_BEAR_FLEE,
+    T_BEAR_SURPRISE,
     T_CELEBRATE,
     T_COFFEE,
     T_FLAG_DRAW,
@@ -46,6 +48,7 @@ from ..core.vec import (
     v_sub,
 )
 from .camera_math import CameraFrame, FollowCamState, orbit_cam_pose, orbit_sweep
+from .events import snow_flakes, snow_table
 from .hooks import Hooks
 from .orientation import climb_dirs, orient_to
 from .schedule import RopeFrame, Seg, rope_shape, sched_find, seg_state
@@ -73,6 +76,14 @@ _LEAN_DESC = 0.5  # 下りでの前傾目標の倍率 (負方向)
 _LEAN_DIR = 0.15  # 登り下り判定の飽和幅 (rad)
 _LEAN_MIN, _LEAN_MAX = -0.6, 0.9  # lean クランプ (rad)
 _SPAWN_MIN_SCALE = 0.05  # SPAWN のスケール下限
+_EV_EPS = 1e-9  # イベント区間の t0 一致判定
+_BEAR_POP = 0.3  # 熊の出現・退場の拡縮時間 (s)
+_BEAR_BLEND = 0.15  # 熊イベント中のポーズ切替時間 (s)
+_BEAR_JUMP_H = 0.35  # 驚いて跳ぶ高さ (H 単位)
+_BEAR_TURN = 0.5  # 逃げた後に振り向く時間 (s)
+_RUN_STRIDE_H = 0.8  # 逃げるときの歩幅 (H 単位)
+_FLOWER_POP = 0.5  # 花の出現・しゃがみの時間 (s)
+_SNOW_SEED = 7
 _HOLD_RAMP = 0.25  # rest の入り・出ブレンド (s)
 _SIT_DROP_H = 0.28  # 座るとき root を下げる量 (H 単位)
 _CUP_TILT = 0.7  # 飲むときのカップの最大傾き (rad)
@@ -118,6 +129,8 @@ class Motion(Enum):
     ROPE = "rope"
     REST = "rest"
     COFFEE = "coffee"
+    BEAR = "bear"
+    FLOWER = "flower"
 
 
 _GAITS = (Motion.WALK, Motion.HIKE, Motion.SCRAMBLE)
@@ -202,6 +215,26 @@ def _cup_matrix(parts: dict, H: float, tilt: float) -> M16:
     )
 
 
+def _poly_at(pts: list, d: float) -> tuple[Vec, Vec]:
+    """折れ線上の弧長 d の (位置, 進行方向)。方向は零になり得る。"""
+    d = max(0.0, d)
+    last: Vec = ZERO
+    for a, b in zip(pts, pts[1:]):
+        seg = v_sub(b, a)
+        n = math.sqrt(v_dot(seg, seg))
+        if n < 1e-9:
+            continue
+        last = v_scale(seg, 1.0 / n)
+        if d <= n:
+            return v_add(a, v_scale(last, d)), last
+        d -= n
+    return pts[-1], last
+
+
+def _poly_len(pts: list) -> float:
+    return sum(math.sqrt(v_dot(v_sub(b, a), v_sub(b, a))) for a, b in zip(pts, pts[1:]))
+
+
 def _coffee_pose(te: float, gait: dict) -> tuple:
     """(angles, sit_b, tilt, cup_on)。te = コーヒー区間内の経過秒。"""
     sit_b = smoothstep(te / 0.5) * (1.0 - smoothstep((te - 2.5) / 0.5))
@@ -229,6 +262,9 @@ class FrameOutput:
     flag: None は旗に触れない。camera: None はカメラに触れない。
     motion: CLIMB 中は常に非 None、SPAWN / READY / 登頂 / 手振りでは None。
     cup: コーヒーカップの行列 (None は非表示)。
+    snow: 雪片の位置リスト (None は非表示)。
+    bear: 熊の行列 (None は非表示)。
+    flower: 花の行列 (None は触れない = 描画済みの花はそのまま残る)。
     """
 
     phase: Phase
@@ -239,6 +275,9 @@ class FrameOutput:
     rope_keep: bool = False
     motion: Motion | None = None
     cup: M16 | None = None
+    snow: list[Vec] | None = None
+    bear: M16 | None = None
+    flower: M16 | None = None
 
 
 class _MachineBase:
@@ -292,9 +331,13 @@ class ClimbStateMachine(_MachineBase):
         snap: Callable[[Vec], Vec] | None,
         camera: FollowCamState | None,
         hooks: Hooks | None = None,
+        events: list | None = None,
     ) -> None:
         super().__init__(H, hooks)
         self.track = track
+        self.events = list(events or [])
+        self._snow_table = snow_table(_SNOW_SEED)
+        self._bpos: Vec | None = None
         self.sections = sections
         self.sched = schedule
         self.snap = snap
@@ -368,6 +411,7 @@ class ClimbStateMachine(_MachineBase):
         tw = max(0.0, t - t_walk0)
         done = t >= t_walk0 and tw >= total
         sec, seg_d = -1, 0.0
+        ev = None
         if t < T_SPAWN:
             kind, s, u = "spawn", 0.0, 0.0
         elif t < t_walk0:
@@ -382,6 +426,15 @@ class ClimbStateMachine(_MachineBase):
                 kind, s, u = seg_state(seg, tw)
                 sec = seg[5]
                 seg_d = seg[2] - seg[1]
+                if kind in ("snow", "bear", "flower"):
+                    ev = next(
+                        (
+                            e
+                            for e in self.events
+                            if e.kind == kind and abs(e.t0 - seg[1]) < _EV_EPS
+                        ),
+                        None,
+                    )
             else:
                 kind, s, u = "walk", 0.0, 1.0
         c = {
@@ -393,7 +446,40 @@ class ClimbStateMachine(_MachineBase):
         asc = self.sections[sec][2] if sec >= 0 else True
         air = sec >= 0 and is_air(self.sections[sec])
         up_w = v_norm(v_lerp(UP, nrm, k))
-        if air:  # 空中: ロープにぶら下がり、頭は上、進行方向は接線
+        bear_pos: Vec | None = None
+        bear_run = False
+        te = u * seg_d
+        t_f0, t_f1 = T_BEAR_SURPRISE, T_BEAR_SURPRISE + T_BEAR_FLEE
+        if kind == "bear" and ev is not None and len(ev.flee) >= 1:
+            fl = ev.flee
+            total_l = _poly_len(fl)
+            if te < t_f0:
+                bear_pos = fl[0]
+                tb = orth(v_sub(ev.bear_pos or fl[0], fl[0]), UP)
+                heading = tb if tb != ZERO else tan
+            elif te < t_f1:
+                bear_run = True
+                bear_pos, heading = _poly_at(fl, total_l * (te - t_f0) / T_BEAR_FLEE)
+            else:
+                span = max(seg_d - t_f1, 1e-9)
+                bear_pos, hd = _poly_at(
+                    fl, total_l * (1.0 - clamp01((te - t_f1) / span))
+                )
+                # 真逆への補間は回らないので、横向き経由で振り向く (進行方向側へ回る)
+                r = smoothstep((te - t_f1) / _BEAR_TURN)
+                sd = v_cross(UP, hd)
+                if v_dot(sd, tan) < 0.0:
+                    sd = v_scale(sd, -1.0)
+                heading = v_add(
+                    v_scale(hd, math.cos(math.pi * r)),
+                    v_scale(sd, math.sin(math.pi * r)),
+                )
+            if orth(heading, UP) == ZERO:
+                heading = tan
+            state = orient_to(self._state, UP, heading, dt)
+            self._state = state
+            pos = bear_pos
+        elif air:  # 空中: ロープにぶら下がり、頭は上、進行方向は接線
             up_t = v_norm(v_lerp(up_w, UP, c))
             if up_t == ZERO:
                 up_t = UP
@@ -421,14 +507,22 @@ class ClimbStateMachine(_MachineBase):
         if self._gait_w is None:
             self._gait = classify_motion(None, 90.0 * k)
             self._gait_w = _one_hot(self._gait)
-        if kind == "walk":
+        if kind in ("walk", "snow"):
             self._gait = classify_motion(self._gait, 90.0 * k)
             self._gait_w = _smooth_weights(self._gait_w, self._gait, dt)
         w = self._gait_w
         # 位相 (s が動かなければ止まる)
         if self._s_prev is not None:
             stride = (0.4 if kind == "rope" else _mix(w, _STRIDE_H)) * H
-            self._ph += 2.0 * math.pi * abs(s - self._s_prev) / stride
+            ds = abs(s - self._s_prev)
+            if bear_pos is not None:  # s は動かないので水平移動量で進める
+                if self._bpos is not None:
+                    ds = math.hypot(
+                        bear_pos[0] - self._bpos[0], bear_pos[1] - self._bpos[1]
+                    )
+                stride = (_RUN_STRIDE_H if bear_run else 0.6) * H
+            self._ph += 2.0 * math.pi * ds / stride
+        self._bpos = bear_pos
         self._s_prev = s
         ph = self._ph
         # 姿勢
@@ -442,6 +536,9 @@ class ClimbStateMachine(_MachineBase):
         cup: M16 | None = None
         motion: Motion | None = None
         cup_on, tilt = False, 0.0
+        snow_out: list[Vec] | None = None
+        bear_m: M16 | None = None
+        flower_m: M16 | None = None
         if kind == "spawn":
             angles = pose("ready", t, 0.0, 0.0)
             lean_goal = 0.0
@@ -449,10 +546,75 @@ class ClimbStateMachine(_MachineBase):
         elif kind == "ready":
             angles = pose("ready", t, 0.0, 0.0)
             lean_goal = 0.0
-        elif kind == "walk":
+        elif kind in ("walk", "snow"):
             angles = gait
             bob = bob_amp * abs(math.sin(ph))
             motion = self._gait
+            if kind == "snow":
+                snow_out = snow_flakes(self._snow_table, pos, H, te)
+        elif kind == "bear":
+            motion = Motion.BEAR
+            angles = gait
+            bob = bob_amp * abs(math.sin(ph))
+            if ev is not None and bear_pos is not None:
+                if te < t_f0:
+                    angles = pose_lerp(
+                        gait,
+                        pose("surprise", te, ph, k),
+                        smoothstep(te / _BEAR_BLEND),
+                    )
+                    bob = (
+                        _BEAR_JUMP_H
+                        * H
+                        * math.sin(math.pi * clamp01((te - _BEAR_BLEND) / 0.45))
+                    )
+                elif te < t_f1:
+                    angles = pose_lerp(
+                        pose("surprise", te, ph, k),
+                        pose("run", te, ph, k),
+                        smoothstep((te - t_f0) / _BEAR_BLEND),
+                    )
+                else:
+                    angles = pose_lerp(
+                        pose("run", te, ph, k),
+                        pose("walk", te, ph, k),
+                        smoothstep((te - t_f1) / _BEAR_BLEND),
+                    )
+                    angles = pose_lerp(
+                        angles,
+                        gait,
+                        smoothstep((te - (seg_d - _BEAR_BLEND)) / _BEAR_BLEND),
+                    )
+                if ev.bear_pos is not None and ev.bear_fwd is not None:
+                    sc = smoothstep(te / _BEAR_POP)
+                    if te >= t_f1:
+                        sc = 1.0 - smoothstep((te - t_f1) / _BEAR_POP)
+                    if sc > 0.01:
+                        bf = ev.bear_fwd
+                        bear_m = m_mul(
+                            m_frame(ev.bear_pos, v_norm(v_cross(bf, UP)), bf, UP),
+                            m_scale(sc),
+                        )
+        elif kind == "flower":
+            motion = Motion.FLOWER
+            sit_b = smoothstep(te / _FLOWER_POP) * (
+                1.0 - smoothstep((te - (seg_d - _FLOWER_POP)) / _FLOWER_POP)
+            )
+            seated = pose("sit", te, 0.0, 0.0)
+            seated["neck"] = -0.4
+            angles = pose_lerp(gait, seated, sit_b)
+            bob = bob_amp * abs(math.sin(ph)) * (1.0 - sit_b)
+            lean_goal *= 1.0 - sit_b
+            drop = _SIT_DROP_H * H * sit_b
+            if ev is not None and ev.flower_pos is not None:
+                fy = orth(state[1], UP)
+                if fy == ZERO:
+                    fy = (0.0, 1.0, 0.0)
+                fx = v_norm(v_cross(fy, UP))
+                flower_m = m_mul(
+                    m_frame(ev.flower_pos, fx, fy, UP),
+                    m_scale(max(0.05, smoothstep(te / _FLOWER_POP))),
+                )
         elif kind == "rope":
             angles = pose("climb", t, ph, k)
             lean_goal = 0.0
@@ -528,7 +690,17 @@ class ClimbStateMachine(_MachineBase):
                 v_norm(v_lerp(UP, state[2], c)),
             )
         out = FrameOutput(
-            self.phase, parts, rope, None, camera, rope_keep, motion=motion, cup=cup
+            self.phase,
+            parts,
+            rope,
+            None,
+            camera,
+            rope_keep,
+            motion=motion,
+            cup=cup,
+            snow=snow_out,
+            bear=bear_m,
+            flower=flower_m,
         )
         self._emit(out, now)
         self._pos = pos

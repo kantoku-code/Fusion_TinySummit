@@ -10,6 +10,7 @@ import _support  # noqa: F401
 
 from TinySummit import config
 from TinySummit.animation.camera_math import FollowCamState
+from TinySummit.animation.events import place_events
 from TinySummit.animation.hooks import Hooks
 from TinySummit.animation.schedule import build_schedule, schedule_at
 from TinySummit.animation import state_machine as sm_mod
@@ -483,14 +484,13 @@ class MotionTest(unittest.TestCase):
         d = lambda a, b: math.sqrt(sum((p - q) ** 2 for p, q in zip(a, b)))  # noqa: E731
         self.assertLess(d(top1, head), d(top0, head))
 
-    def test_build_schedule_with_coffee(self) -> None:
+    def test_build_schedule_with_event(self) -> None:
         tr = _flat()
-        sched = build_schedule(tr.length, [], 8.0, coffee_s=tr.length / 2)
+        sched = build_schedule(tr.length, [], 8.0, events=[("flower", tr.length / 2)])
+        self.assertIn("flower", [g[0] for g in sched])
         sm = ClimbStateMachine(tr, [], sched, H, None, None)
-        res = _run(sm)
+        _run(sm)
         self.assertTrue(sm.finished)
-        self.assertTrue(any(o.motion is Motion.COFFEE for _, o in res))
-        self.assertTrue(any(o.cup is not None for _, o in res))
 
     def test_spawn_scale(self) -> None:
         res = _run(_make(_flat()))
@@ -621,6 +621,134 @@ class MotionTest(unittest.TestCase):
         o = FrameOutput(Phase.READY, {}, None, None, None)
         self.assertIsNone(o.motion)
         self.assertIsNone(o.cup)
+        self.assertIsNone(o.snow)
+        self.assertIsNone(o.bear)
+        self.assertIsNone(o.flower)
+
+
+T_BEAR = config.T_BEAR_SURPRISE + config.T_BEAR_FLEE + 1.5
+
+
+def _event_sm(seg: tuple) -> tuple:
+    tr = _flat()
+    sched = [
+        ("walk", 0, 2, 0, 2.0, -1),
+        seg,
+        ("walk", seg[2], seg[2] + 2, 2.0, 4.0, -1),
+    ]
+    if seg[0] == "snow":
+        sched[1] = ("snow", 2, 4, 2.0, 3.0, -1)
+        sched[2] = ("walk", 4, 6, 3.0, 5.0, -1)
+    evs = place_events(tr, sched, H, None)
+    return ClimbStateMachine(tr, [], sched, H, None, None, None, events=evs), evs
+
+
+def _run_pos(sm: ClimbStateMachine) -> list:
+    """(now, out, その時点の位置) を返す。"""
+    res = []
+    now = BASE
+    while not sm.finished and len(res) < 5000:
+        o = sm.update(now)
+        res.append((now, o, sm._pos))
+        now += 1.0 / 30.0
+    return res
+
+
+class EventMotionTest(unittest.TestCase):
+    T0 = config.T_SPAWN + config.T_READY
+
+    def _during(self, sm, a: float, b: float) -> list:
+        return [
+            (now - BASE - self.T0, o)
+            for now, o in _run(sm)
+            if o.phase == Phase.CLIMB and a <= now - BASE - self.T0 < b
+        ]
+
+    def test_snow(self) -> None:
+        sm, evs = _event_sm(("snow", 2, 4, 2.0, 3.0, -1))
+        self.assertEqual([e.kind for e in evs], ["snow"])
+        res = _run(sm)
+        self.assertTrue(sm.finished)
+        for now, o in res:
+            tw = now - BASE - self.T0
+            if o.phase == Phase.CLIMB and 2.0 <= tw < 4.0:
+                self.assertIn(o.motion, (Motion.WALK, Motion.HIKE, Motion.SCRAMBLE))
+                self.assertIsInstance(o.snow, list)
+                self.assertEqual(len(o.snow), config.SNOW_COUNT)
+            elif o.phase == Phase.CLIMB and (tw < 1.9 or tw > 4.1):
+                self.assertIsNone(o.snow)
+
+    def test_bear(self) -> None:
+        sm, evs = _event_sm(("bear", 2, 2 + T_BEAR, 2.0, 2.0, -1))
+        ev = evs[0]
+        far = 0.0
+        seen_bear = False
+        seen_none_after = False
+        last_pos = None
+        for now, o, spos in _run_pos(sm):
+            tw = now - BASE - self.T0
+            if o.phase != Phase.CLIMB:
+                continue
+            if 2.0 <= tw < 2.0 + T_BEAR:
+                self.assertIs(o.motion, Motion.BEAR)
+                if o.bear is not None:
+                    seen_bear = True
+                    self.assertTrue(_finite_orthonormal_scaled(o.bear))
+                elif (
+                    seen_bear and tw > 2.0 + config.T_BEAR_SURPRISE + config.T_BEAR_FLEE
+                ):
+                    seen_none_after = True
+                far = max(far, math.dist(spos, ev.flee[0]))
+                last_pos = spos
+            else:
+                self.assertIsNone(o.bear)
+        self.assertTrue(sm.finished)
+        self.assertTrue(seen_bear and seen_none_after)
+        self.assertGreater(far, 1.0)
+        assert last_pos is not None
+        self.assertLess(math.dist(last_pos, ev.flee[0]), 0.3)
+
+    def test_bear_poses_and_bob(self) -> None:
+        sm, evs = _event_sm(("bear", 2, 2 + T_BEAR, 2.0, 2.0, -1))
+        self.assertTrue(evs[0].flee)
+        res = self._during(sm, 2.0, 2.0 + T_BEAR)
+        zs = [o.parts["torso"][11] for _, o in res if _ < 2.0 + 0.8]
+        self.assertGreater(max(zs) - min(zs), 0.1 * H)
+
+    def test_flower(self) -> None:
+        sm, evs = _event_sm(("flower", 2, 2 + config.T_FLOWER, 2.0, 2.0, -1))
+        pos_set = set()
+        shown = 0
+        for now, o, spos in _run_pos(sm):
+            tw = now - BASE - self.T0
+            if o.phase != Phase.CLIMB:
+                continue
+            if 2.0 <= tw < 2.0 + config.T_FLOWER:
+                self.assertIs(o.motion, Motion.FLOWER)
+                assert o.flower is not None
+                shown += 1
+                self.assertTrue(all(math.isfinite(x) for x in o.flower))
+                pos_set.add(round(spos[0], 9))
+            else:
+                self.assertIsNone(o.flower)
+        self.assertGreater(shown, 10)
+        self.assertEqual(len(pos_set), 1)
+        self.assertTrue(sm.finished)
+
+    def test_flower_sits(self) -> None:
+        sm, _ = _event_sm(("flower", 2, 2 + config.T_FLOWER, 2.0, 2.0, -1))
+        res = self._during(sm, 1.5, 2.0 + config.T_FLOWER)
+        z0 = res[0][1].parts["torso"][11]
+        mid = min(res, key=lambda r: abs(r[0] - (2.0 + config.T_FLOWER / 2)))
+        self.assertLess(mid[1].parts["torso"][11], z0 - 0.15 * H)
+
+    def test_events_default_empty(self) -> None:
+        sm = ClimbStateMachine(_flat(), [], [("walk", 0, 2, 0, 4, -1)], H, None, None)
+        self.assertEqual(sm.events, [])
+
+
+def _finite_orthonormal_scaled(m: list) -> bool:
+    return all(math.isfinite(x) for x in m) and (_similarity_scale(m) or 0.0) > 0.0
 
 
 def _run_wave(sm: WaveStateMachine) -> list:

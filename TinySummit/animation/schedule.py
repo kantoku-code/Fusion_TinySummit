@@ -7,50 +7,76 @@ import math
 from dataclasses import dataclass
 
 from ..config import (
-    COFFEE_FLAT_LEN_H,
-    HIKE_DEG,
+    BEAR_FLEE_SPEED,
     ROPE_SPEED,
+    T_BEAR_FLEE,
+    T_BEAR_SURPRISE,
     T_COFFEE,
+    T_FLOWER,
     T_REST,
     T_ROPE_SETUP,
     T_ROPE_STOW,
+    SNOW_SPEED,
+    T_SNOW,
 )
 from ..core.track import Track, is_air, rope_polyline
 from ..core.vec import Vec, smoothstep, v_add, v_scale
 
 Seg = tuple[str, float, float, float, float, int]  # (kind, t0, t1, s0, s1, sec)
 
+_EVENT_DT = {  # 位置固定イベントの所要時間 (snow は歩行の一部なので別扱い)
+    "snow": T_SNOW,
+    "bear": T_BEAR_SURPRISE + T_BEAR_FLEE + T_BEAR_FLEE * BEAR_FLEE_SPEED,
+    "flower": T_FLOWER,
+}
+
+
+def move_speed(
+    track_len: float, sections: list, duration: float, speed: float | None = None
+) -> float:
+    """歩行換算の移動速度 v (弧長/秒)。標準時間は speed での所要時間で duration を上限とする。"""
+    l_rope = sum(b - a for a, b, *_ in sections)
+    l_walk = max(0.0, track_len - l_rope)
+    base = l_walk + l_rope / ROPE_SPEED  # 歩行換算の移動距離
+    t_move = duration if speed is None or speed <= 0.0 else min(duration, base / speed)
+    v = base / t_move if t_move > 1e-12 else 0.0
+    return v if v >= 1e-12 else 1.0
+
 
 def build_schedule(
     track_len: float,
     sections: list,
     duration: float,
-    coffee_s: float | None = None,
     speed: float | None = None,
+    events: list[tuple[str, float]] | None = None,
 ) -> list:
     """[(kind, t0, t1, s0, s1, sec)]。
 
-    kind: walk / rope_setup / rope / rope_stow / rest / coffee (sec は区間 index、walk・coffee・rest は -1)。
+    kind: walk / rope_setup / rope / rope_stow / rest / coffee / snow / bear / flower
+    (sec は区間 index、walk・coffee・rest・snow・bear・flower は -1)。
     各 rope_stow の直後は位置固定で休む: 壁を降りた後は rest (T_REST、立ったまま)、
-    壁を登った後と空中区間の後は coffee (T_COFFEE、座ってコーヒー)。さらに coffee_s が「どのロープ区間にも含まれない
-    歩行範囲の内部 (端点を除く)」にあるときだけ有効で、その位置で歩行を分割して T_COFFEE 休む。
-    無効な coffee_s は無視する (時間も差し引かない)。
+    壁を登った後と空中区間の後は coffee (T_COFFEE、座ってコーヒー)。
+    events は [(kind, s)] で、s が「どのロープ区間にも含まれない歩行範囲の内部 (端点を除く)」のものだけ有効
+    (無効なものは無視し、時間も増やさない)。s の昇順に歩行を分割して挿入する:
+    snow は速度 SNOW_SPEED*v で歩きながら T_SNOW の間 (弧長 s..s+T_SNOW*SNOW_SPEED*v、次の境界で切る。
+    切ったら時間も短縮)、bear は位置固定で T_BEAR_SURPRISE + T_BEAR_FLEE + T_BEAR_FLEE*BEAR_FLEE_SPEED
+    (戻りは等倍で逃げた距離を歩く)、flower は位置固定で T_FLOWER。
     移動 (歩行 + ロープ登攀) の標準時間は、歩行速度 speed での所要時間とし、duration を上限とする
     (長い経路ではそのときだけ速める)。speed 省略時は標準時間 = duration。
-    rope_setup・rope_stow・rest・coffee の固定時間は標準時間に上乗せする。
+    rope_setup・rope_stow・rest・coffee・bear・flower の固定時間は標準時間に上乗せする。
+    snow は遅く歩く分だけ T_SNOW*(1-SNOW_SPEED) 総時間が増える。
     """
-    l_rope = sum(b - a for a, b, *_ in sections)
-    l_walk = max(0.0, track_len - l_rope)
-    if coffee_s is not None and not (
-        1e-9 < coffee_s < track_len - 1e-9
-        and not any(a - 1e-9 <= coffee_s <= b + 1e-9 for a, b, *_ in sections)
-    ):
-        coffee_s = None
-    base = l_walk + l_rope / ROPE_SPEED  # 歩行換算の移動距離
-    t_move = duration if speed is None or speed <= 0.0 else min(duration, base / speed)
-    v = base / t_move if t_move > 1e-12 else 0.0
-    if v < 1e-12:
-        v = 1.0
+    v = move_speed(track_len, sections, duration, speed)
+    evs = sorted(
+        (
+            (k, s)
+            for k, s in events or []
+            if k in _EVENT_DT
+            and 1e-9 < s < track_len - 1e-9
+            and not any(a - 1e-9 <= s <= b + 1e-9 for a, b, *_ in sections)
+        ),
+        key=lambda e: e[1],
+    )
     sched: list = []
     t = cur = 0.0
 
@@ -64,12 +90,21 @@ def build_schedule(
             add("walk", (s1 - s0) / v, s0, s1, -1)
 
     def walk_to(s1: float) -> None:
-        nonlocal cur, coffee_s
-        if coffee_s is not None and cur < coffee_s < s1:
-            walk(cur, coffee_s)
-            add("coffee", T_COFFEE, coffee_s, coffee_s, -1)
-            cur = coffee_s
-            coffee_s = None
+        nonlocal cur
+        while evs and evs[0][1] <= cur:  # snow に飲み込まれた・重複したイベントは捨てる
+            evs.pop(0)
+        while evs and evs[0][1] < s1:
+            kind, s = evs.pop(0)
+            walk(cur, s)
+            cur = s
+            if kind == "snow":
+                s2 = min(s + T_SNOW * SNOW_SPEED * v, s1)
+                add("snow", (s2 - s) / (SNOW_SPEED * v), s, s2, -1)
+                cur = s2
+            else:
+                add(kind, _EVENT_DT[kind], s, s, -1)
+            while evs and evs[0][1] <= cur:
+                evs.pop(0)
         walk(cur, s1)
         cur = s1
 
@@ -182,50 +217,3 @@ def _air_rope_shape(
     else:
         sa, sb = s0 + (s1 - s0) * smoothstep(u), s1
     return RopeFrame(_air_line(track, sa, sb, H), piton)
-
-
-def find_coffee_spot(track: Track, sections: list, H: float) -> float | None:
-    """コーヒー休憩に適した弧長を返す (無ければ None)。
-
-    斜面角が HIKE_DEG 未満で連続する区間から、全ロープ区間の ±H と経路両端 H を除き、
-    長さ COFFEE_FLAT_LEN_H*H の休憩が収まる残りの中で、経路の 25〜75% 内かつ中央 (L/2) に最も近い点。
-    """
-    n, L = len(track.pts), track.length
-    if n < 2 or L <= 0:
-        return None
-    flat = [
-        math.degrees(math.acos(max(-1.0, min(1.0, track.normals[i][2])))) < HIKE_DEG
-        for i in range(n)
-    ]
-    cuts = [(0.0, H), (L - H, L)] + [(a - H, b + H) for a, b, *_ in sections]
-    half = COFFEE_FLAT_LEN_H * H / 2.0
-    best: float | None = None
-    i = 0
-    while i < n:
-        if not flat[i]:
-            i += 1
-            continue
-        j = i
-        while j + 1 < n and flat[j + 1]:
-            j += 1
-        pieces = [(track.s[i], track.s[j])]
-        for c0, c1 in cuts:
-            nxt = []
-            for a, b in pieces:
-                if c1 <= a or c0 >= b:
-                    nxt.append((a, b))
-                    continue
-                if c0 > a:
-                    nxt.append((a, c0))
-                if c1 < b:
-                    nxt.append((c1, b))
-            pieces = nxt
-        for a, b in pieces:
-            lo, hi = max(a + half, 0.25 * L), min(b - half, 0.75 * L)
-            if lo > hi:
-                continue
-            c = min(max(L / 2.0, lo), hi)
-            if best is None or abs(c - L / 2.0) < abs(best - L / 2.0):
-                best = c
-        i = j + 1
-    return best

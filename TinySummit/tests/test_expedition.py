@@ -145,8 +145,14 @@ class _Scene:
 class _SM:
     """3 フレーム目で完了する状態機械の代役。"""
 
-    def __init__(self, track, sections, schedule, H, snap, cam, hooks) -> None:
+    instances: list = []
+
+    def __init__(
+        self, track, sections, schedule, H, snap, cam, hooks, events=None
+    ) -> None:
         self.hooks = hooks
+        self.events = events
+        _SM.instances.append(self)
         self.finished = False
         self.frames = 0
         self.climb_time = 4.2
@@ -214,8 +220,11 @@ class ExpeditionTest(unittest.TestCase):
         CALLS.clear()
         _Rig.instances.clear()
         _WaveSM.instances.clear()
+        _SM.instances.clear()
+        self.pick_calls: list = []
+        self.place_calls: list = []
+        self.fake_events = [SimpleNamespace(kind="snow"), SimpleNamespace(kind="bear")]
         self.schedule_args: tuple = ()
-        self.coffee = 1.25
         self.spot = WaveSpot((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 1.0)
         self.app = _App()
         self.bodies = [_Entity("Rock")]
@@ -242,9 +251,22 @@ class ExpeditionTest(unittest.TestCase):
                 raise self.plan_result
             return self.plan_result
 
-        def mk_schedule(*a):
+        def mk_schedule(*a, **k):
             self.schedule_args = a
+            self.schedule_kwargs = k
             return [("walk", 0.0, 1.0, 0.0, 1.0, -1)]
+
+        def mk_move_speed(*a, **k):
+            self.move_args = (a, k)
+            return 1.5
+
+        def mk_pick(*a, **k):
+            self.pick_calls.append((a, k))
+            return [("snow", 1.0)]
+
+        def mk_place(*a, **k):
+            self.place_calls.append((a, k))
+            return self.fake_events
 
         self.group = _Group()
         patches = {
@@ -257,7 +279,9 @@ class ExpeditionTest(unittest.TestCase):
             "ClimbStateMachine": _SM,
             "FollowCamState": lambda *a: object(),
             "build_schedule": mk_schedule,
-            "find_coffee_spot": lambda track, sections, H: self.coffee,
+            "move_speed": mk_move_speed,
+            "pick_events": mk_pick,
+            "place_events": mk_place,
             "WaveStateMachine": _WaveSM,
             "wave_spot": lambda *a: self.spot,
             "new_group": lambda root: self.group,
@@ -283,7 +307,7 @@ class ExpeditionTest(unittest.TestCase):
         self.addCleanup(lambda: expedition.EXTENSIONS.clear())
 
     def make(self, start_point=None, **kw) -> expedition.Expedition:
-        settings = config.Settings(**kw)
+        settings = config.Settings(**{"debug": False, **kw})
         exp = expedition.Expedition(
             self.app,
             self.bodies,
@@ -347,6 +371,41 @@ class ExpeditionTest(unittest.TestCase):
         self.assertIn("旗の再フィット: 2", text)
         self.assertIn("ロープ区間数: 2", text)
         self.assertIn("ロープ長: 15.0 mm", text)
+
+    def test_events_passed_to_state_machine(self) -> None:
+        exp = self.make()
+        self.assertEqual(exp.events, [])
+        self.run_until_animate(exp)
+        self.assertEqual(self.schedule_kwargs["events"], [("snow", 1.0)])
+        self.assertAlmostEqual(self.schedule_kwargs["speed"], config.WALK_SPEED_H)
+        self.assertEqual(_SM.instances[0].events, self.fake_events)
+        self.assertEqual(exp.events, self.fake_events)
+        ((pa, pk),) = self.place_calls
+        self.assertEqual(pa[-1], 1.5)  # v
+        self.assertIsNone(pa[3])  # occluder なし
+
+    def test_debug_forces_events(self) -> None:
+        exp = self.make(debug=False)
+        self.run_until_animate(exp)
+        self.assertFalse(self.pick_calls[0][0][5])
+        exp = self.make(debug=True)
+        self.run_until_animate(exp)
+        self.assertTrue(self.pick_calls[1][0][5])
+
+    def test_debug_summary_lists_events(self) -> None:
+        exp = self.make(debug=True)
+        self.run_until_animate(exp)
+        for i in range(5):
+            exp.on_frame(exp.t_start + 2.0 + i)
+        self.assertIn("snow, bear", self.box_texts()[0])
+
+    def test_debug_summary_no_events(self) -> None:
+        self.fake_events = []
+        exp = self.make(debug=True)
+        self.run_until_animate(exp)
+        for i in range(5):
+            exp.on_frame(exp.t_start + 2.0 + i)
+        self.assertIn("イベント: -", self.box_texts()[0])
 
     def test_start_point_passed_to_plan_route(self) -> None:
         exp = self.make(start_point=(1.0, 2.0, 3.0))
@@ -501,10 +560,13 @@ class ExpeditionTest(unittest.TestCase):
         self.assertIsNone(exp.group)
         self.assertNotIn("group.deleteMe", CALLS)
 
-    def test_cap_formula_and_coffee_passed(self) -> None:
+    def test_cap_formula_and_speed_passed(self) -> None:
         exp = self.make()
         self.run_until_animate(exp)
-        self.assertEqual(self.schedule_args[3], 1.25)
+        self.assertEqual(len(self.schedule_args), 3)
+        self.assertAlmostEqual(
+            self.schedule_kwargs["speed"], config.WALK_SPEED_H * self.plan_result.H
+        )
         sm_mod = expedition.SUMMIT_SHOW
         expected = (
             1.0

@@ -8,7 +8,18 @@ import unittest
 import _support  # noqa: F401
 
 from TinySummit.animation import schedule
-from TinySummit.config import T_COFFEE, T_REST, T_ROPE_SETUP, T_ROPE_STOW
+from TinySummit.config import (
+    BEAR_FLEE_SPEED,
+    T_BEAR_FLEE,
+    T_BEAR_SURPRISE,
+    T_COFFEE,
+    T_FLOWER,
+    T_REST,
+    T_ROPE_SETUP,
+    T_ROPE_STOW,
+    SNOW_SPEED,
+    T_SNOW,
+)
 from TinySummit.core.track import Track
 
 _ROPE_FIXED = T_ROPE_SETUP + T_ROPE_STOW + T_COFFEE  # 登り・空中
@@ -76,42 +87,86 @@ class ScheduleTest(unittest.TestCase):
         fixed = 2 * _ROPE_FIXED + _DESC_FIXED
         self.assertAlmostEqual(sc[-1][2], 30.0 + fixed, places=6)
 
-    def test_coffee_split(self) -> None:
-        sc = schedule.build_schedule(10.0, [(6.0, 8.0, True)], 40.0, coffee_s=3.0)
-        kinds = [g[0] for g in sc]
-        self.assertEqual(
-            kinds,
-            ["walk", "coffee", "walk", "rope_setup", "rope", "rope_stow", "coffee", "walk"],
+    def test_snow_splits_walk(self) -> None:
+        base = schedule.build_schedule(10.0, [], 20.0)
+        sc = schedule.build_schedule(10.0, [], 20.0, events=[("snow", 3.0)])
+        self.assertEqual([g[0] for g in sc], ["walk", "snow", "walk"])
+        v = schedule.move_speed(10.0, [], 20.0)
+        g = sc[1]
+        self.assertAlmostEqual(g[2] - g[1], T_SNOW)
+        self.assertEqual((g[3], g[5]), (3.0, -1))
+        self.assertAlmostEqual(g[4], 3.0 + T_SNOW * SNOW_SPEED * v)
+        self.assertAlmostEqual(
+            sc[-1][2], base[-1][2] + T_SNOW * (1.0 - SNOW_SPEED), places=9
         )
-        c = sc[1]
-        self.assertAlmostEqual(c[2] - c[1], T_COFFEE)
-        self.assertEqual((c[3], c[4], c[5]), (3.0, 3.0, -1))
-        self.assertEqual((sc[0][4], sc[2][3], sc[2][4]), (3.0, 3.0, 6.0))
-        self.assertAlmostEqual(sc[-1][2], 40.0 + T_COFFEE + _ROPE_FIXED, places=6)
-        self.assertEqual(sc[-1][4], 10.0)
+        self.assertEqual((sc[0][4], sc[2][3], sc[2][4]), (3.0, g[4], 10.0))
 
-    def test_coffee_without_sections(self) -> None:
-        sc = schedule.build_schedule(10.0, [], 20.0, coffee_s=5.0)
-        self.assertEqual([g[0] for g in sc], ["walk", "coffee", "walk"])
-        self.assertAlmostEqual(sc[-1][2], 20.0 + T_COFFEE, places=6)
+    def test_snow_clipped_at_boundary(self) -> None:
+        ss = [(6.0, 8.0, True)]
+        v = schedule.move_speed(10.0, ss, 40.0)
+        s = 6.0 - 0.5 * SNOW_SPEED * v * T_SNOW / 2  # 区間手前で短くなる
+        sc = schedule.build_schedule(10.0, ss, 40.0, events=[("snow", s)])
+        g = next(x for x in sc if x[0] == "snow")
+        self.assertAlmostEqual(g[4], 6.0)
+        self.assertAlmostEqual(g[2] - g[1], (6.0 - s) / (SNOW_SPEED * v))
+        self.assertLess(g[2] - g[1], T_SNOW)
+        base = schedule.build_schedule(10.0, ss, 40.0)
+        extra = (6.0 - s) / v * (1.0 / SNOW_SPEED - 1.0)
+        self.assertAlmostEqual(sc[-1][2], base[-1][2] + extra, places=9)
 
-    def test_coffee_invalid_ignored(self) -> None:
+    def test_bear_and_flower_fixed_duration(self) -> None:
+        base = schedule.build_schedule(10.0, [], 20.0)
+        for kind, dt in (
+            ("bear", T_BEAR_SURPRISE + T_BEAR_FLEE * (1.0 + BEAR_FLEE_SPEED)),
+            ("flower", T_FLOWER),
+        ):
+            sc = schedule.build_schedule(10.0, [], 20.0, events=[(kind, 4.0)])
+            self.assertEqual([g[0] for g in sc], ["walk", kind, "walk"])
+            g = sc[1]
+            self.assertAlmostEqual(g[2] - g[1], dt)
+            self.assertEqual((g[3], g[4], g[5]), (4.0, 4.0, -1))
+            self.assertAlmostEqual(sc[-1][2], base[-1][2] + dt, places=6)
+
+    def test_events_sorted_with_rope(self) -> None:
+        ss = [(6.0, 8.0, True)]
+        sc = schedule.build_schedule(
+            10.0, ss, 40.0, events=[("flower", 9.0), ("bear", 2.0), ("flower", 4.0)]
+        )
+        self.assertEqual(
+            [g[0] for g in sc if g[0] in ("bear", "flower")],
+            ["bear", "flower", "flower"],
+        )
+        self.assertEqual(
+            [g[3] for g in sc if g[0] in ("bear", "flower")], [2.0, 4.0, 9.0]
+        )
+        for q in range(len(sc) - 1):
+            self.assertAlmostEqual(sc[q][2], sc[q + 1][1], places=9)
+
+    def test_events_invalid_ignored(self) -> None:
         ss = [(2.0, 5.0, True)]
         base = schedule.build_schedule(10.0, ss, 30.0)
-        for cs in (3.0, 2.0, 5.0, 0.0, 10.0, -1.0, 11.0):
-            self.assertEqual(schedule.build_schedule(10.0, ss, 30.0, cs), base, cs)
+        for s in (3.0, 2.0, 5.0, 0.0, 10.0, -1.0, 11.0):
+            for k in ("snow", "bear", "flower", "unknown"):
+                got = schedule.build_schedule(10.0, ss, 30.0, events=[(k, s)])
+                self.assertEqual(got, base, (k, s))
 
-    def test_legacy_without_rope_coffee(self) -> None:
-        sc = schedule.build_schedule(10.0, [], 15.0, coffee_s=None)
-        self.assertEqual(sc, [("walk", 0.0, 15.0, 0.0, 10.0, -1)])
+    def test_move_speed_matches_schedule(self) -> None:
+        ss = [(2.0, 4.0, True)]
+        self.assertAlmostEqual(schedule.move_speed(10.0, ss, 6.0, 1.0), 12.0 / 6.0)
+        self.assertAlmostEqual(schedule.move_speed(10.0, ss, 60.0, 1.0), 1.0)
+        self.assertAlmostEqual(schedule.move_speed(10.0, [], 20.0), 0.5)
+        self.assertEqual(schedule.move_speed(0.0, [], 20.0), 1.0)
+        sc = schedule.build_schedule(10.0, [], 20.0)
+        v = schedule.move_speed(10.0, [], 20.0)
+        self.assertAlmostEqual((sc[0][4] - sc[0][3]) / (sc[0][2] - sc[0][1]), v)
 
     def test_speed_natural_and_capped(self) -> None:
         ss = [(2.0, 4.0, True)]  # 歩行 8 + ロープ 2 (歩行換算 4) = 12
-        sc = schedule.build_schedule(10.0, ss, 60.0, None, 1.0)
+        sc = schedule.build_schedule(10.0, ss, 60.0, 1.0)
         move = sum(g[2] - g[1] for g in sc if g[0] in ("walk", "rope"))
         self.assertAlmostEqual(move, 12.0, places=6)  # 自然速度のまま
         self.assertAlmostEqual(sc[-1][2], 12.0 + _ROPE_FIXED, places=6)
-        sc = schedule.build_schedule(10.0, ss, 6.0, None, 1.0)
+        sc = schedule.build_schedule(10.0, ss, 6.0, 1.0)
         move = sum(g[2] - g[1] for g in sc if g[0] in ("walk", "rope"))
         self.assertAlmostEqual(move, 6.0, places=6)  # 上限で速める
         self.assertAlmostEqual(sc[-1][2], 6.0 + _ROPE_FIXED, places=6)
@@ -200,47 +255,6 @@ class AirRopeShapeTest(unittest.TestCase):
             self.assertEqual(f.line[-1], self.p1)
         self.assertGreater(len(a.line), len(b.line))
         self.assertEqual(self._shape("rope_stow", 1.0).line, [])
-
-
-def _flat(n: int = 30) -> Track:
-    return Track([(i * 0.3, 0.0, 0.0) for i in range(n)], [(0.0, 0.0, 1.0)] * n, 1.0)
-
-
-def _steep(n: int = 30) -> Track:
-    return Track([(i * 0.3, 0.0, 0.0) for i in range(n)], [(1.0, 0.0, 0.0)] * n, 1.0)
-
-
-class FindCoffeeSpotTest(unittest.TestCase):
-    def test_flat_returns_center(self) -> None:
-        tr = _flat()
-        s = schedule.find_coffee_spot(tr, [], 1.0)
-        assert s is not None
-        self.assertAlmostEqual(s, tr.length / 2, places=6)
-
-    def test_steep_none(self) -> None:
-        self.assertIsNone(schedule.find_coffee_spot(_steep(), [], 1.0))
-
-    def test_degenerate_none(self) -> None:
-        tr = Track([(0.0, 0.0, 0.0)], [(0.0, 0.0, 1.0)], 1.0)
-        self.assertIsNone(schedule.find_coffee_spot(tr, [], 1.0))
-
-    def test_too_short_flat_none(self) -> None:
-        # 平坦部 (弧長 3.0..4.2) は長さ 1.2 < 1.5H + 余白で足りない
-        n = 30
-        nrm = [(1.0, 0.0, 0.0)] * n
-        for i in range(10, 15):
-            nrm[i] = (0.0, 0.0, 1.0)
-        tr = Track([(i * 0.3, 0.0, 0.0) for i in range(n)], nrm, 1.0)
-        self.assertIsNone(schedule.find_coffee_spot(tr, [], 1.0))
-
-    def test_avoids_rope_section(self) -> None:
-        tr = _flat(60)  # 長さ 17.7
-        L = tr.length
-        sec = (L / 2 - 1.0, L / 2 + 1.0, True)
-        s = schedule.find_coffee_spot(tr, [sec], 1.0)
-        assert s is not None
-        self.assertTrue(s <= sec[0] - 1.0 - 0.75 + 1e-9 or s >= sec[1] + 1.0 + 0.75 - 1e-9)
-        self.assertTrue(0.25 * L - 1e-9 <= s <= 0.75 * L + 1e-9)
 
 
 if __name__ == "__main__":

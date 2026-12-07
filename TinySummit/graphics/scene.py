@@ -14,8 +14,12 @@ from ..character.props import (
     cloth_coords,
     cloth_indices,
     cloth_normal_indices,
+    bear,
     coffee_cup,
     flag_pole,
+    flower,
+    snow_coords,
+    snow_mesh,
 )
 from ..config import COLORS
 from ..core.matrix import M16
@@ -183,14 +187,105 @@ class CupView:
                 self.visible = False
             return
         if self.mesh is None:
-            self.mesh = add_part(
-                self.group, *coffee_cup(self.H), effect(COLORS["mug"])
-            )
+            self.mesh = add_part(self.group, *coffee_cup(self.H), effect(COLORS["mug"]))
             self.visible = True
         elif not self.visible:
             self.mesh.isVisible = True
             self.visible = True
         apply_m(self.mesh, m)
+
+
+class SnowView:
+    """雪片 (1 メッシュ)。座標は毎フレーム差し替え、拒否されたら作り直す。"""
+
+    def __init__(self, group, H: float) -> None:
+        self.group, self.H = group, H
+        self.mesh = None
+        self.visible = False
+        self.fallbacks = 0
+
+    def _create(self, points: list) -> None:
+        self.mesh = add_part(
+            self.group, *snow_mesh(points, 0.06 * self.H), effect(COLORS["snow"])
+        )
+
+    def apply(self, points: list | None) -> None:
+        """点があれば表示して配置、None なら非表示にする。"""
+        if points is None:
+            if self.mesh is not None and self.visible:
+                try:
+                    self.mesh.isVisible = False
+                except Exception:
+                    pass
+                self.visible = False
+            return
+        if self.mesh is None:
+            self._create(points)
+            self.visible = True
+            return
+        try:
+            self.mesh.coordinates = fusion.CustomGraphicsCoordinates.create(
+                snow_coords(points, 0.06 * self.H)
+            )
+        except Exception:  # 座標の差し替えが拒否されたら作り直す
+            self.fallbacks += 1
+            try:
+                self.mesh.deleteMe()
+            except Exception:
+                pass
+            self._create(points)
+            self.visible = True
+            return
+        if not self.visible:
+            self.mesh.isVisible = True
+            self.visible = True
+
+
+class BearView:
+    """熊。初めて行列が来た時に 1 回だけ作り、以後は transform と表示のみ更新する。"""
+
+    def __init__(self, group, H: float) -> None:
+        self.group, self.H = group, H
+        self.mesh = None
+        self.visible = False
+
+    def apply(self, m: M16 | None) -> None:
+        """行列があれば表示して配置、None なら非表示にする。"""
+        if m is None:
+            if self.mesh is not None and self.visible:
+                try:
+                    self.mesh.isVisible = False
+                except Exception:
+                    pass
+                self.visible = False
+            return
+        if self.mesh is None:
+            self.mesh = add_part(self.group, *bear(self.H), effect(COLORS["bear"]))
+            self.visible = True
+        elif not self.visible:
+            self.mesh.isVisible = True
+            self.visible = True
+        apply_m(self.mesh, m)
+
+
+class FlowerView:
+    """花 (茎・花びら・中心の 3 メッシュ)。初めて行列が来た時に作る。None は何もしない。"""
+
+    def __init__(self, group, H: float) -> None:
+        self.group, self.H = group, H
+        self.meshes: list = []
+
+    def apply(self, m: M16 | None) -> None:
+        """行列があれば全パーツへ適用する。"""
+        if m is None:
+            return
+        if not self.meshes:
+            self.meshes = [
+                add_part(self.group, c, n, i, effect(COLORS[key]))
+                for key, c, n, i in flower(self.H)
+            ]
+        for mesh in self.meshes:
+            apply_m(mesh, m)
 
 
 class Scene:
@@ -202,6 +297,9 @@ class Scene:
         self.rope = RopeView(group, H)
         self.flag: FlagView | None = None
         self.cup = CupView(group, H)
+        self.snow = SnowView(group, H)
+        self.bear = BearView(group, H)
+        self.flower = FlowerView(group, H)
 
     @property
     def rope_fallbacks(self) -> int:
@@ -229,6 +327,9 @@ class Scene:
                 self.flag = FlagView(self.group, self.H)
             self.flag.apply(out.flag)
         self.cup.apply(getattr(out, "cup", None))
+        self.snow.apply(getattr(out, "snow", None))
+        self.bear.apply(getattr(out, "bear", None))
+        self.flower.apply(getattr(out, "flower", None))
 
     def clear(self) -> None:
         """ロープを消す (グループ自体の削除は呼び出し側)。"""

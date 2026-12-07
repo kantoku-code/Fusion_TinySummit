@@ -249,6 +249,69 @@ class SceneTest(unittest.TestCase):
         self.assertEqual(len(g.meshes), n0 + 1)
         self.assertIs(v.mesh, mesh)
 
+    def test_snow_view(self) -> None:
+        g = _Group()
+        v = scene.SnowView(g, 1.0)
+        pts = [(0.0, 0.0, 0.0), (1.0, 1.0, 1.0)]
+        v.apply(None)
+        self.assertEqual(len(g.meshes), 0)
+        v.apply(pts)
+        self.assertEqual(len(g.meshes), 1)
+        mesh = v.mesh
+        v.apply([(0.5, 0.0, 0.0), (1.0, 1.0, 2.0)])
+        self.assertEqual(len(g.meshes), 1)
+        self.assertIsNotNone(mesh.coordinates)
+        v.apply(None)
+        self.assertFalse(mesh.isVisible)
+        v.apply(pts)
+        self.assertTrue(mesh.isVisible)
+        self.assertEqual(len(g.meshes), 1)
+        mesh.fail_coords = True
+        v.apply(pts)
+        self.assertTrue(mesh.deleted)
+        self.assertEqual(len(g.meshes), 2)
+        self.assertEqual(v.fallbacks, 1)
+        self.assertIsNot(v.mesh, mesh)
+
+    def test_bear_view(self) -> None:
+        g = _Group()
+        v = scene.BearView(g, 1.0)
+        v.apply(None)
+        self.assertEqual(len(g.meshes), 0)
+        v.apply([1.0] * 16)
+        self.assertEqual(len(g.meshes), 1)
+        self.assertIsNotNone(v.mesh.transform)
+        v.apply(None)
+        self.assertFalse(v.mesh.isVisible)
+        v.apply([1.0] * 16)
+        self.assertTrue(v.mesh.isVisible)
+        self.assertEqual(len(g.meshes), 1)
+
+    def test_flower_view(self) -> None:
+        g = _Group()
+        v = scene.FlowerView(g, 1.0)
+        v.apply(None)
+        self.assertEqual(len(g.meshes), 0)
+        v.apply([1.0] * 16)
+        self.assertEqual(len(g.meshes), 3)
+        self.assertTrue(all(m.transform is not None for m in g.meshes))
+        v.apply(None)  # 触らない
+        v.apply([1.0] * 16)
+        self.assertEqual(len(g.meshes), 3)
+
+    def test_scene_events(self) -> None:
+        g = _Group()
+        s = scene.Scene(g, 1.0, config.DEFAULT_SETTINGS)
+        s.apply(_out())
+        self.assertEqual(len(g.meshes), len(s.climber.meshes))
+        s.apply(_out(snow=[(0.0, 0.0, 0.0)], bear=[1.0] * 16, flower=[1.0] * 16))
+        self.assertIsNotNone(s.snow.mesh)
+        self.assertIsNotNone(s.bear.mesh)
+        self.assertEqual(len(s.flower.meshes), 3)
+        s.apply(_out(snow=None, bear=None))
+        self.assertFalse(s.snow.mesh.isVisible)
+        self.assertFalse(s.bear.mesh.isVisible)
+
     def test_scene_cup_and_missing_attr(self) -> None:
         g = _Group()
         s = scene.Scene(g, 1.0, config.DEFAULT_SETTINGS)
