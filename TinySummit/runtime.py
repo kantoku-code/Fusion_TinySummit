@@ -16,6 +16,7 @@ class FrameTicker:
     """一定間隔でメインスレッドへフレームイベントを送るスレッド。"""
 
     def __init__(self, fire: Callable[[], object], interval: float) -> None:
+        """発火関数と間隔を保持し、停止・保留フラグを初期化する。"""
         self._fire = fire
         self._interval = interval
         self._stop = threading.Event()
@@ -67,6 +68,7 @@ class BackgroundJob:
     def __init__(
         self, fn: Callable[[Callable[[], None]], object], name: str = "TinySummitJob"
     ) -> None:
+        """実行する関数と名前を保持し、状態を初期化する。"""
         self._fn = fn
         self._name = name
         self._cancel = threading.Event()

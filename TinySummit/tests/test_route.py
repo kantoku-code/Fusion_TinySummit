@@ -11,14 +11,18 @@ from TinySummit import runtime
 from TinySummit.core.mesh import merge_bodies
 from TinySummit.core.route import MountainMesh, plan_route, wave_spot
 from TinySummit.core.track import is_air
+from TinySummit.core.vec import Tri, Vec
 
 
-def _box(x0: float, y0: float, z0: float, x1: float, y1: float, z1: float, n: int = 1):
+def _box(
+    x0: float, y0: float, z0: float, x1: float, y1: float, z1: float, n: int = 1
+) -> tuple[list[Vec], list[Tri]]:
     """n 分割の直方体 (外向き三角形) を返す。"""
     vs = []
     ts = []
 
-    def face(o, u, v, flip):
+    def face(o: Vec, u: Vec, v: Vec, flip: bool) -> None:
+        """o を原点に u, v で張る面の頂点と三角形を vs, ts に追加する。"""
         base = len(vs)
         for i in range(n + 1):
             for j in range(n + 1):
@@ -47,12 +51,15 @@ def _box(x0: float, y0: float, z0: float, x1: float, y1: float, z1: float, n: in
     return vs, ts
 
 
-def _mesh(bodies, diag: float) -> MountainMesh:
+def _mesh(bodies: list, diag: float) -> MountainMesh:
+    """ボディを結合して MountainMesh を作る。"""
     verts, tris, owner = merge_bodies(bodies, 1e-6)
     return MountainMesh(verts, tris, owner, diag)
 
 
 class PlanRouteTest(unittest.TestCase):
+    """plan_route の経路計画 (合成の山・ボディ跨ぎ・キャンセル) を検証する。"""
+
     def test_synthetic_mountain(self) -> None:
         mesh = _mesh(_support.synthetic_mountain(), 10.0)
         calls = []
@@ -99,6 +106,7 @@ class PlanRouteTest(unittest.TestCase):
         mesh = _mesh(_support.synthetic_mountain(), 10.0)
 
         def tick() -> None:
+            """PlanCancelled を送出する tick。"""
             raise runtime.PlanCancelled()
 
         with self.assertRaises(runtime.PlanCancelled):
@@ -118,6 +126,8 @@ class PlanRouteTest(unittest.TestCase):
 
 
 class AirRouteTest(unittest.TestCase):
+    """plan_route の空中リンクを含む経路を検証する。"""
+
     def test_two_separated_boxes(self) -> None:
         low = _box(0, 0, 0, 4, 4, 1, 2)
         high = _box(8, 0, 0, 12, 4, 6, 2)
@@ -160,6 +170,8 @@ class AirRouteTest(unittest.TestCase):
 
 
 class WaveSpotTest(unittest.TestCase):
+    """wave_spot の手振りの位置選択を検証する。"""
+
     def test_empty_mesh_returns_none(self) -> None:
         mesh = MountainMesh([], [], [], 1.0)
         self.assertIsNone(wave_spot(mesh, (0.0, 0.0, 0.0), 0.1))

@@ -124,6 +124,7 @@ class Track:
     """弧長テーブル付き経路。positions は法線方向に 0.04*H オフセットして返す。"""
 
     def __init__(self, pts: list, normals: list, H: float) -> None:
+        """点列・法線と弧長テーブルを初期化する。"""
         self.pts = pts
         self.normals = normals
         self.offset = 0.04 * H
@@ -154,7 +155,7 @@ class Track:
 # ---------------------------------------------------------------------------
 
 
-def rope_sections(track, H: float) -> list:
+def rope_sections(track: Track, H: float) -> list:
     """[(s0, s1, ascending)] 弧長区間。斜面角のヒステリシスで検出し、近い区間は結合、短い区間は捨てる。
 
     ascending: s0 側より s1 側が高い (アンカーは高い側の端)。
@@ -189,7 +190,7 @@ def is_air(section: tuple) -> bool:
     return len(section) > 3 and bool(section[3])
 
 
-def rope_polyline(track, sa: float, sb: float, H: float) -> list:
+def rope_polyline(track: Track, sa: float, sb: float, H: float) -> list:
     """経路沿いに表面から 0.08H 外側へ浮かせた点列 (弦で模型を貫かない)。"""
     d = abs(sb - sa)
     if d < 1e-6:

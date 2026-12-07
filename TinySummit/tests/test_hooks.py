@@ -11,6 +11,8 @@ from TinySummit.animation.hooks import Hooks
 
 
 class HooksTest(unittest.TestCase):
+    """Hooks の購読・発行・例外隔離を検証する。"""
+
     def test_order_and_payload(self) -> None:
         log: list = []
         h = Hooks()
@@ -35,6 +37,7 @@ class HooksTest(unittest.TestCase):
         errors: list[str] = []
 
         def bad(**p: object) -> None:
+            """常に ValueError を送出する購読関数。"""
             raise ValueError("boom")
 
         h = Hooks(errors.append)

@@ -11,6 +11,7 @@ M16 = list[float]
 
 
 def m_identity() -> M16:
+    """単位行列を返す。"""
     return [
         1.0,
         0.0,
@@ -42,12 +43,14 @@ def m_frame(origin: Vec, x: Vec, y: Vec, z: Vec) -> M16:
 
 
 def m_trans(v: Vec) -> M16:
+    """平行移動行列を返す。"""
     m = m_identity()
     m[3], m[7], m[11] = v
     return m
 
 
 def m_rot_x(a: float) -> M16:
+    """X 軸まわりの回転行列を返す。"""
     c, s = math.cos(a), math.sin(a)
     m = m_identity()
     m[5], m[6], m[9], m[10] = c, -s, s, c
@@ -55,6 +58,7 @@ def m_rot_x(a: float) -> M16:
 
 
 def m_rot_y(a: float) -> M16:
+    """Y 軸まわりの回転行列を返す。"""
     c, s = math.cos(a), math.sin(a)
     m = m_identity()
     m[0], m[2], m[8], m[10] = c, s, -s, c
@@ -62,6 +66,7 @@ def m_rot_y(a: float) -> M16:
 
 
 def m_rot_z(a: float) -> M16:
+    """Z 軸まわりの回転行列を返す。"""
     c, s = math.cos(a), math.sin(a)
     m = m_identity()
     m[0], m[1], m[4], m[5] = c, -s, s, c
@@ -85,6 +90,7 @@ def m_mul(a: M16, b: M16) -> M16:
 
 
 def m_apply(m: M16, p: Vec) -> Vec:
+    """行列 m で点 p を変換する。"""
     x, y, z = p
     return (
         m[0] * x + m[1] * y + m[2] * z + m[3],

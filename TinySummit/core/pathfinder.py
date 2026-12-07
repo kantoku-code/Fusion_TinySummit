@@ -60,6 +60,7 @@ def pick_starts(verts: list, normals: list, eye: Vec, comp: set, k: int = 5) -> 
         cand = low[: max(10, len(low) // 4)]
 
     def score(i: int) -> tuple:
+        """目の方向を向く法線ほど小さく、同点なら低い頂点を優先するソートキー。"""
         d = v_norm(v_sub(eye, verts[i]))
         return (-v_dot(normals[i], d), verts[i][2])
 
@@ -116,6 +117,7 @@ def astar(
     goal = verts[g]
 
     def h(i: int) -> float:
+        """頂点 i からゴールまでの直線距離 (ヒューリスティック)。"""
         return v_len(v_sub(verts[i], goal))
 
     gs = {s: 0.0}

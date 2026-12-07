@@ -28,10 +28,12 @@ _DESC_FIXED = T_ROPE_SETUP + T_ROPE_STOW + T_REST  # 壁の降り
 
 
 def _fixed(ss: list) -> float:
+    """区間リストから固定時間 (ロープ・降下) の合計を返す。"""
     return sum(_ROPE_FIXED if sec[2] else _DESC_FIXED for sec in ss)
 
 
 def _wall() -> Track:
+    """x 向きの法線を持つ垂直な壁のトラックを返す。"""
     return Track([(0.0, 0.0, i * 0.25) for i in range(24)], [(1.0, 0.0, 0.0)] * 24, 1.0)
 
 
@@ -48,6 +50,8 @@ def _air_track() -> tuple[Track, tuple]:
 
 
 class ScheduleTest(unittest.TestCase):
+    """build_schedule の構成・イベント挿入・移動速度を検証する。"""
+
     def test_build_schedule(self) -> None:
         for ss in ([], [(2.0, 5.0, True)], [(1.0, 3.0, True), (6.0, 8.0, False)]):
             sc = schedule.build_schedule(10.0, ss, 15.0)
@@ -219,6 +223,8 @@ class ScheduleTest(unittest.TestCase):
 
 
 class RopeShapeTest(unittest.TestCase):
+    """rope_shape の地上ロープの形状を検証する。"""
+
     secs = [(1.0, 4.0, True)]
     hand = (0.1, 0.0, 2.0)
 
@@ -259,15 +265,19 @@ class RopeShapeTest(unittest.TestCase):
 
 
 class AirRopeShapeTest(unittest.TestCase):
+    """rope_shape の空中ロープの形状を検証する。"""
+
     hand = (0.0, 0.0, 0.0)
 
     def setUp(self) -> None:
+        """空中トラックと区間・端点を用意する。"""
         self.tr, self.sec = _air_track()
         self.secs = [self.sec]
         self.p0 = self.tr.sample(self.sec[0])[0]
         self.p1 = self.tr.sample(self.sec[1])[0]
 
     def _shape(self, kind: str, u: float) -> schedule.RopeFrame:
+        """指定した種別と進行度 u のロープ形状を返す。"""
         return schedule.rope_shape(self.tr, self.secs, kind, u, 0, 0.0, self.hand, 1.0)
 
     def test_setup_grows_from_takeoff(self) -> None:

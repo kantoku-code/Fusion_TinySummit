@@ -8,12 +8,13 @@ import unittest
 import _support
 from TinySummit.core import mesh
 from TinySummit.core.matrix import m_trans
-from TinySummit.core.vec import v_cross, v_len, v_sub
+from TinySummit.core.vec import Tri, Vec, v_cross, v_len, v_sub
 
 _ = _support
 
 
 def _component(adj: list, start: int) -> set[int]:
+    """adj をたどって start と連結な頂点の集合を返す。"""
     seen = {start}
     stack = [start]
     while stack:
@@ -25,7 +26,9 @@ def _component(adj: list, start: int) -> set[int]:
     return seen
 
 
-def _quad_grid(x: float, n: int, flip: bool = False, off: float = 0.0):
+def _quad_grid(
+    x: float, n: int, flip: bool = False, off: float = 0.0
+) -> tuple[list[Vec], list[Tri]]:
     """x 平面上の (y,z) 0..1 の n 分割グリッド。"""
     verts = [
         (
@@ -48,6 +51,8 @@ def _quad_grid(x: float, n: int, flip: bool = False, off: float = 0.0):
 
 
 class MergeTest(unittest.TestCase):
+    """merge_mesh の頂点溶接と法線を検証する。"""
+
     def test_merge_counts_and_normals(self) -> None:
         chunks = _support.synthetic_mountain()
         raw = sum(len(c[0]) for c in chunks)
@@ -96,6 +101,8 @@ class MergeTest(unittest.TestCase):
 
 
 class BodiesTest(unittest.TestCase):
+    """merge_bodies の複数ボディ結合と連結性を検証する。"""
+
     def test_single_body_equals_merge_mesh(self) -> None:
         chunks = _support.synthetic_mountain()
         v1, t1 = mesh.merge_mesh(chunks, 1e-6)
@@ -111,7 +118,8 @@ class BodiesTest(unittest.TestCase):
         qs = _quad_grid(1.0, 1)
         qb = _quad_grid(2.0, 1)
 
-        def wall(x0: float, x1: float):
+        def wall(x0: float, x1: float) -> tuple[list[Vec], list[Tri]]:
+            """y=0 平面上の x0..x1 の壁 (四角形 1 枚) を返す。"""
             vs = [(x0, 0.0, 0.0), (x1, 0.0, 0.0), (x0, 0.0, 1.0), (x1, 0.0, 1.0)]
             return vs, [(0, 1, 3), (0, 3, 2)]
 
@@ -152,6 +160,7 @@ class BodiesTest(unittest.TestCase):
 
 
 def _join(chunks: list) -> tuple[list, list]:
+    """チャンクの頂点と三角形を 1 つのメッシュに連結する。"""
     verts: list = []
     tris: list = []
     for cv, ct in chunks:
@@ -162,6 +171,8 @@ def _join(chunks: list) -> tuple[list, list]:
 
 
 class AssemblyTest(unittest.TestCase):
+    """choose_assembly_transform のアセンブリ変換の選択を検証する。"""
+
     VERTS = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 1.0)]
 
     def test_empty(self) -> None:

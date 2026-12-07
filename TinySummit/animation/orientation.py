@@ -32,12 +32,16 @@ def climb_dirs(nrm: Vec, tan: Vec, ascending: bool) -> tuple:
     return v_scale(nrm, -1.0), up
 
 
-def orient(prev, tangent: Vec, normal: Vec, k: float, dt: float) -> tuple:
+def orient(
+    prev: tuple[Vec, Vec, Vec] | None, tangent: Vec, normal: Vec, k: float, dt: float
+) -> tuple:
     """(right, fwd, up) を指数平滑で更新。right = fwd x up、up = right x fwd。退化時は前回を維持。"""
     return orient_to(prev, v_norm(v_lerp(UP, normal, k)), tangent, dt)
 
 
-def orient_to(prev, up_t: Vec, tangent: Vec, dt: float) -> tuple:
+def orient_to(
+    prev: tuple[Vec, Vec, Vec] | None, up_t: Vec, tangent: Vec, dt: float
+) -> tuple:
     """目標 up と前方向 (up 成分は除かれる) を与えて平滑更新する。"""
     if up_t == ZERO:
         up_t = prev[2] if prev else UP

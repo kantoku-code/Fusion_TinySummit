@@ -6,6 +6,7 @@ from __future__ import annotations
 import math
 import sys
 import types
+from collections.abc import Callable
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent.parent
@@ -17,6 +18,7 @@ class _AdskModule(types.ModuleType):
     """未定義の属性を空クラスとして返す偽の adsk モジュール。"""
 
     def __getattr__(self, name: str) -> type:
+        """未定義の属性名で空クラスを生成・登録して返す (ダンダー名は AttributeError)。"""
         if name.startswith("__"):
             raise AttributeError(name)
         value = type(name, (), {})
@@ -38,13 +40,16 @@ def install_fake_adsk() -> None:
 
 def synthetic_mountain() -> list:
     """8x8 ハイトフィールド頂上 + 4 側面 + 底面。面ごとに頂点を複製した chunks。"""
-    from TinySummit.core.vec import v_add, v_cross, v_dot, v_scale, v_sub
+    from TinySummit.core.vec import Tri, Vec, v_add, v_cross, v_dot, v_scale, v_sub
 
     n = 8
     zt = lambda i, j: 1.0 + 3.0 * max(0.0, 1.0 - math.hypot(i - 4, j - 4) / 6.0)  # noqa: E731
     center = (3.5, 3.5, 1.0)
 
-    def grid_chunk(z_of, flip):
+    def grid_chunk(
+        z_of: Callable[[int, int], float], flip: bool
+    ) -> tuple[list[Vec], list[Tri]]:
+        """高さ関数から n x n 格子の頂点と三角形を作る (flip で巻き順を反転)。"""
         vs = [(float(i), float(j), z_of(i, j)) for i in range(n) for j in range(n)]
         ts = []
         for i in range(n - 1):

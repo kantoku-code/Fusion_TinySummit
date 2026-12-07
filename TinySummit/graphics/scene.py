@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import adsk.core as core
 import adsk.fusion as fusion
@@ -28,14 +28,17 @@ from ..messages import tr
 from .primitives import add_part, apply_m, effect
 
 if TYPE_CHECKING:
+    from ..animation.camera_math import CameraFrame
     from ..animation.schedule import RopeFrame
     from ..animation.state_machine import FlagFrame, FrameOutput
+    from ..config import Settings
 
 
 class ClimberView:
     """メッシュは 1 回だけ作り、毎フレーム transform だけ更新する。"""
 
-    def __init__(self, group, H: float) -> None:
+    def __init__(self, group: Any, H: float) -> None:
+        """登山家の全パーツのメッシュを作成する。"""
         self.H = H
         cache: dict = {}
         self.meshes: dict = {}
@@ -53,7 +56,8 @@ class ClimberView:
 class RopeView:
     """茶色のロープ (ライン) とピトン。点数が変わるため基本は作り直し、同数なら座標差し替えを試す。"""
 
-    def __init__(self, group, H: float) -> None:
+    def __init__(self, group: Any, H: float) -> None:
+        """ロープ用の色効果と状態を初期化する。"""
         self.group, self.H = group, H
         self.line = None
         self.n = 0
@@ -64,6 +68,7 @@ class RopeView:
         )
 
     def _del_line(self) -> None:
+        """ロープのラインを削除して参照を捨てる。"""
         if self.line is not None:
             try:
                 self.line.deleteMe()
@@ -130,7 +135,8 @@ class RopeView:
 class FlagView:
     """旗竿と布 (布は毎フレーム座標差し替え、拒否されたら作り直す)。"""
 
-    def __init__(self, group, H: float) -> None:
+    def __init__(self, group: Any, H: float) -> None:
+        """旗竿と布を作成する。"""
         self.group, self.H = group, H
         c, n, i = flag_pole(H)
         self.pole = add_part(group, c, n, i, effect(COLORS["pole"]))
@@ -142,7 +148,8 @@ class FlagView:
         )
         self.cloth = self._add_cloth(0.0)
 
-    def _add_cloth(self, t: float):
+    def _add_cloth(self, t: float) -> Any:
+        """時刻 t の形状の布メッシュを追加して返す。"""
         cg = fusion.CustomGraphicsCoordinates.create(cloth_coords(self.H, t))
         mesh = self.group.addMesh(cg, self.idx, FLAG_NORMALS, self.nidx)
         mesh.color = self.eff
@@ -172,7 +179,8 @@ class FlagView:
 class CupView:
     """コーヒーカップ。初めて行列が来た時に 1 回だけ作り、以後は transform と表示のみ更新する。"""
 
-    def __init__(self, group, H: float) -> None:
+    def __init__(self, group: Any, H: float) -> None:
+        """カップの状態を初期化する (メッシュは初回に作る)。"""
         self.group, self.H = group, H
         self.mesh = None
         self.visible = False
@@ -199,13 +207,15 @@ class CupView:
 class SnowView:
     """雪片 (1 メッシュ)。座標は毎フレーム差し替え、拒否されたら作り直す。"""
 
-    def __init__(self, group, H: float) -> None:
+    def __init__(self, group: Any, H: float) -> None:
+        """雪片の状態を初期化する (メッシュは初回に作る)。"""
         self.group, self.H = group, H
         self.mesh = None
         self.visible = False
         self.fallbacks = 0
 
     def _create(self, points: list) -> None:
+        """雪片メッシュを作成する。"""
         self.mesh = add_part(
             self.group, *snow_mesh(points, 0.06 * self.H), effect(COLORS["snow"])
         )
@@ -245,7 +255,8 @@ class SnowView:
 class BearView:
     """熊。初めて行列が来た時に 1 回だけ作り、以後は transform と表示のみ更新する。"""
 
-    def __init__(self, group, H: float) -> None:
+    def __init__(self, group: Any, H: float) -> None:
+        """熊の状態を初期化する (メッシュは初回に作る)。"""
         self.group, self.H = group, H
         self.mesh = None
         self.visible = False
@@ -272,7 +283,8 @@ class BearView:
 class FlowerView:
     """花 (茎・花びら・中心の 3 メッシュ)。初めて行列が来た時に作る。None は何もしない。"""
 
-    def __init__(self, group, H: float) -> None:
+    def __init__(self, group: Any, H: float) -> None:
+        """花の状態を初期化する (メッシュは初回に作る)。"""
         self.group, self.H = group, H
         self.meshes: list = []
 
@@ -307,7 +319,8 @@ class TitleView:
     作成に失敗したら以後は何もしない。
     """
 
-    def __init__(self, group, H: float) -> None:
+    def __init__(self, group: Any, H: float) -> None:
+        """テキスト・表示状態・ずれを初期化する。"""
         self.group, self.H = group, H
         self.text = ""
         self.ent = None
@@ -316,6 +329,7 @@ class TitleView:
         self.offset: Vec = (0.0, 0.0, 0.0)
 
     def _create(self) -> None:
+        """テキストエンティティを作成してビルボード化する。"""
         size = TITLE_SIZE_H * self.H
         self.ent = self.group.addText(
             self.text, tr("title_font"), size, core.Matrix3D.create()
@@ -339,7 +353,7 @@ class TitleView:
             h = size
         return w, h
 
-    def apply(self, center: Vec | None, camera=None) -> None:
+    def apply(self, center: Vec | None, camera: CameraFrame | None = None) -> None:
         """center があれば表示して配置、None なら非表示にする。"""
         if self.failed or not self.text:
             return
@@ -376,7 +390,8 @@ class TitleView:
 class Scene:
     """FrameOutput をグラフィックスへ反映する。"""
 
-    def __init__(self, group, H: float, settings) -> None:
+    def __init__(self, group: Any, H: float, settings: Settings) -> None:
+        """全ビューを作成する (旗は必要になった時に作る)。"""
         self.group, self.H, self.settings = group, H, settings
         self.climber = ClimberView(group, H)
         self.rope = RopeView(group, H)
@@ -393,10 +408,12 @@ class Scene:
 
     @property
     def rope_fallbacks(self) -> int:
+        """ロープを作り直した回数を返す。"""
         return self.rope.fallbacks
 
     @property
     def cloth_refits(self) -> int:
+        """旗の布を作り直した回数を返す。"""
         return self.flag.fallbacks if self.flag else 0
 
     def apply(self, out: FrameOutput) -> None:

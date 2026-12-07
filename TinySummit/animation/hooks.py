@@ -11,6 +11,7 @@ class Hooks:
     """トピックごとに購読関数を登録し、例外を隔離して順に呼び出す。"""
 
     def __init__(self, on_error: Callable[[str], None] | None = None) -> None:
+        """購読表とエラー通知関数を初期化する。"""
         self._subs: dict[str, list[Callable[..., None]]] = {}
         self._on_error = on_error
 
@@ -19,6 +20,7 @@ class Hooks:
         self._subs.setdefault(topic, []).append(fn)
 
         def _unsubscribe() -> None:
+            """登録した購読関数を取り除く。"""
             subs = self._subs.get(topic)
             if subs and fn in subs:
                 subs.remove(fn)

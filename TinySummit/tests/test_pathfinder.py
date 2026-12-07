@@ -16,6 +16,7 @@ class _Boom(Exception):
 
 
 def _build() -> tuple[list, list, list, list, list, int]:
+    """合成の山の頂点・三角形・法線・隣接・空リスト・山頂 index を返す。"""
     verts, tris = mesh.merge_mesh(_support.synthetic_mountain(), 1e-6)
     normals = mesh.vertex_normals(verts, tris)
     adj = mesh.build_adjacency(len(verts), tris)
@@ -24,6 +25,8 @@ def _build() -> tuple[list, list, list, list, list, int]:
 
 
 class PathfinderTest(unittest.TestCase):
+    """pathfinder の山頂・開始点選択と探索を検証する。"""
+
     def test_summit_and_starts(self) -> None:
         verts, _, normals, adj, _, summit = _build()
         self.assertEqual(verts[summit], (4.0, 4.0, 4.0))
@@ -65,6 +68,7 @@ class PathfinderTest(unittest.TestCase):
         calls: list[int] = []
 
         def boom() -> None:
+            """呼び出しを記録して _Boom を送出する tick。"""
             calls.append(1)
             raise _Boom
 

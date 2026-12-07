@@ -6,6 +6,7 @@ from __future__ import annotations
 import threading
 import time
 import unittest
+from collections.abc import Callable
 
 import _support  # noqa: F401  (sys.path を設定する)
 
@@ -14,7 +15,7 @@ from TinySummit.runtime import BackgroundJob, FrameTicker, PlanCancelled
 _INT = 0.01
 
 
-def _wait_for(cond, limit: float = 1.0) -> bool:
+def _wait_for(cond: Callable[[], bool], limit: float = 1.0) -> bool:
     """条件が成立するまで短くポーリングする。"""
     end = time.monotonic() + limit
     while time.monotonic() < end:
@@ -25,10 +26,13 @@ def _wait_for(cond, limit: float = 1.0) -> bool:
 
 
 class FrameTickerTest(unittest.TestCase):
+    """FrameTicker の発火・停止・例外耐性を検証する。"""
+
     def test_one_fire_until_frame_done(self) -> None:
         count = [0]
 
         def fire() -> object:
+            """呼び出し回数を数えて True を返す。"""
             count[0] += 1
             return True
 
@@ -47,6 +51,7 @@ class FrameTickerTest(unittest.TestCase):
         count = [0]
 
         def fire() -> object:
+            """呼び出し回数を数えて False を返す。"""
             count[0] += 1
             return False
 
@@ -71,6 +76,7 @@ class FrameTickerTest(unittest.TestCase):
         count = [0]
 
         def fire() -> object:
+            """呼び出し回数を数えて False を返す。"""
             count[0] += 1
             return False
 
@@ -85,6 +91,7 @@ class FrameTickerTest(unittest.TestCase):
         count = [0]
 
         def fire() -> object:
+            """呼び出し回数を数えて RuntimeError を送出する。"""
             count[0] += 1
             raise RuntimeError("boom")
 
@@ -101,6 +108,7 @@ class FrameTickerTest(unittest.TestCase):
         done = threading.Event()
 
         def fire() -> object:
+            """自身の ticker を停止して完了を通知し、True を返す。"""
             holder[0].stop()
             done.set()
             return True
@@ -113,6 +121,8 @@ class FrameTickerTest(unittest.TestCase):
 
 
 class BackgroundJobTest(unittest.TestCase):
+    """BackgroundJob の結果・例外・キャンセルを検証する。"""
+
     def test_result(self) -> None:
         job = BackgroundJob(lambda tick: (tick(), 42)[1])
         job.start()
@@ -123,7 +133,8 @@ class BackgroundJobTest(unittest.TestCase):
         self.assertFalse(job.cancelled)
 
     def test_error_traceback(self) -> None:
-        def fn(tick) -> object:
+        def fn(tick: Callable[[], None]) -> object:
+            """ValueError を送出するジョブ。"""
             raise ValueError("bad value")
 
         job = BackgroundJob(fn)
@@ -138,7 +149,8 @@ class BackgroundJobTest(unittest.TestCase):
     def test_cancel(self) -> None:
         started = threading.Event()
 
-        def fn(tick) -> object:
+        def fn(tick: Callable[[], None]) -> object:
+            """開始を通知し、tick を呼びながら待ち続けるジョブ。"""
             started.set()
             while True:
                 tick()

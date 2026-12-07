@@ -19,11 +19,11 @@ from TinySummit.core.air import (
 )
 from TinySummit.core.mesh import build_adjacency, merge_bodies, vertex_normals
 from TinySummit.core.track import Track, is_air
-from TinySummit.core.vec import v_len, v_sub
+from TinySummit.core.vec import Tri, Vec, v_len, v_sub
 from test_route import _box
 
 
-def _two_boxes():
+def _two_boxes() -> tuple[list[Vec], list[Tri], list[int], list[int]]:
     """離れた 2 つのボックス (頂点、三角形、A の index、B の index) を返す。"""
     a = _box(0, 0, 0, 2, 2, 2, 3)
     b = _box(6, 1, 0, 8, 3, 2, 3)
@@ -34,6 +34,8 @@ def _two_boxes():
 
 
 class ComponentsTest(unittest.TestCase):
+    """components の連結成分分解を検証する。"""
+
     def test_components(self) -> None:
         adj = [[1], [0], [3], [2], []]
         comps = sorted(sorted(c) for c in components(adj))
@@ -41,6 +43,8 @@ class ComponentsTest(unittest.TestCase):
 
 
 class NearestPairTest(unittest.TestCase):
+    """nearest_pair の最近接頂点対を検証する。"""
+
     def test_matches_brute_force(self) -> None:
         verts, _, ia, ib = _two_boxes()
         a, b, d = nearest_pair(ia, ib, verts)
@@ -52,6 +56,8 @@ class NearestPairTest(unittest.TestCase):
 
 
 class SegmentHitsTest(unittest.TestCase):
+    """segment_hits の線分と三角形の交差判定を検証する。"""
+
     def test_through_and_beside(self) -> None:
         verts, tris, _, _ = _two_boxes()
         self.assertTrue(segment_hits((-1, 1, 1), (3, 1, 1), verts, tris, set()))
@@ -66,6 +72,8 @@ class SegmentHitsTest(unittest.TestCase):
 
 
 class AirLinksTest(unittest.TestCase):
+    """air_links による分離成分間の空中リンク生成を検証する。"""
+
     def test_links_two_components(self) -> None:
         verts, tris, ia, ib = _two_boxes()
         adj = build_adjacency(len(verts), tris)
@@ -79,6 +87,8 @@ class AirLinksTest(unittest.TestCase):
 
 
 class SagCurveTest(unittest.TestCase):
+    """sag_curve のたるんだ曲線の点列を検証する。"""
+
     def test_sag(self) -> None:
         a, b, H = (0.0, 0.0, 0.0), (6.0, 0.0, 0.0), 1.0
         pts = sag_curve(a, b, H)
@@ -92,6 +102,8 @@ class SagCurveTest(unittest.TestCase):
 
 
 class SplitPathTest(unittest.TestCase):
+    """split_path の空中リンクでの経路分割を検証する。"""
+
     def test_split(self) -> None:
         verts = [(0, 0, 0), (1, 0, 0), (5, 0, 0), (6, 0, 0), (6.1, 0, 0)]
         air = {(1, 2), (2, 1), (3, 4), (4, 3)}
@@ -104,6 +116,8 @@ class SplitPathTest(unittest.TestCase):
 
 
 class MergeAirSectionsTest(unittest.TestCase):
+    """merge_air_sections の区間トリムと並べ替えを検証する。"""
+
     def test_trim_and_sort(self) -> None:
         pts = [(float(i), 0.0, float(i)) for i in range(11)]
         track = Track(pts, [(0.0, 0.0, 1.0)] * 11, 1.0)

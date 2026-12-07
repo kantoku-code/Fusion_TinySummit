@@ -25,17 +25,20 @@ from TinySummit.animation.state_machine import (
 )
 from TinySummit.core.matrix import m_apply
 from TinySummit.core.track import Track, rope_sections
+from TinySummit.core.vec import Vec
 
 H = 1.0
 BASE = 1000.0
 
 
 def _flat() -> Track:
+    """平らなトラック (法線は上向き) を返す。"""
     n = 30
     return Track([(i * 0.3, 0.0, 0.0) for i in range(n)], [(0.0, 0.0, 1.0)] * n, H)
 
 
 def _wall() -> Track:
+    """水平な道から垂直な壁へ続くトラックを返す。"""
     pts = [(i * 0.3, 0.0, 0.0) for i in range(10)]
     pts += [(2.7, 0.0, j * 0.3) for j in range(1, 14)]
     nrm = [(0.0, 0.0, 1.0)] * 10 + [(-1.0, 0.0, 0.0)] * 13
@@ -68,13 +71,16 @@ def _make(
     hooks: Hooks | None = None,
     duration: float = 6.0,
 ) -> ClimbStateMachine:
+    """トラックから ClimbStateMachine を作る (cam でカメラ追従を有効にする)。"""
     secs = rope_sections(track, H)
     sched = build_schedule(track.length, secs, duration)
     fc = FollowCamState(H, (10.0, 10.0, 5.0), (0.0, 0.0, 0.0)) if cam else None
     return ClimbStateMachine(track, secs, sched, H, None, fc, hooks)
 
 
-def _run(sm: ClimbStateMachine, steps=None, limit: int = 5000) -> list:
+def _run(
+    sm: ClimbStateMachine, steps: list[float] | None = None, limit: int = 5000
+) -> list:
     """now を進めて finished まで回し、(now, out) を返す。"""
     now = BASE
     res = []
@@ -88,6 +94,7 @@ def _run(sm: ClimbStateMachine, steps=None, limit: int = 5000) -> list:
 
 
 def _finite_orthonormal(m: list) -> bool:
+    """行列 m の回転部が有限かつ直交正規かどうかを返す。"""
     if not all(math.isfinite(x) for x in m):
         return False
     r = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]]
@@ -117,10 +124,13 @@ def _similarity_scale(m: list) -> float | None:
 
 
 def _col(m: list, i: int) -> tuple:
+    """行列 m の回転部の i 列目を返す。"""
     return (m[i], m[4 + i], m[8 + i])
 
 
 class StateMachineTest(unittest.TestCase):
+    """ClimbStateMachine のフェーズ遷移・ロープ・カメラ・例外耐性を検証する。"""
+
     def test_phase_order_and_timing_flat(self) -> None:
         sm = _make(_flat())
         self.assertEqual(sm.sections, [])
@@ -230,7 +240,8 @@ class StateMachineTest(unittest.TestCase):
         sm = _make(_wall())
         orig = mod.rope_shape
 
-        def boom(*a, **k):
+        def boom(*a: object, **k: object) -> None:
+            """常に RuntimeError を送出する。"""
             raise RuntimeError("x")
 
         mod.rope_shape = boom
@@ -274,7 +285,8 @@ class StateMachineTest(unittest.TestCase):
         sm = _make(_flat(), cam=True)
         assert sm.camera
 
-        def boom(*a, **k):
+        def boom(*a: object, **k: object) -> None:
+            """常に ValueError を送出する。"""
             raise ValueError("x")
 
         sm.camera.follow = boom  # type: ignore[method-assign]
@@ -327,6 +339,8 @@ class StateMachineTest(unittest.TestCase):
 
 
 class MotionTest(unittest.TestCase):
+    """classify_motion の分類と登りの姿勢・傾き・手の動きを検証する。"""
+
     def test_classify_table(self) -> None:
         W, Hk, S, R = Motion.WALK, Motion.HIKE, Motion.SCRAMBLE, Motion.ROPE
         nan = float("nan")
@@ -371,6 +385,7 @@ class MotionTest(unittest.TestCase):
             self.assertIn(exp, ms)
 
     def _lean_mid(self, down: bool) -> float:
+        """登りの中間での進行方向 (+x) への胴体の傾きを返す。"""
         sm = _make(_ramp(30.0, down))
         res = [o for _, o in _run(sm) if o.phase == Phase.CLIMB]
         m = res[len(res) // 2].parts["torso"]
@@ -395,6 +410,7 @@ class MotionTest(unittest.TestCase):
         self.assertIn(Motion.COFFEE, ms[i:])
 
     def _hand(self, sched: list, track: Track | None = None) -> ClimbStateMachine:
+        """スケジュールを与えた ClimbStateMachine (カメラなし) を作る。"""
         return ClimbStateMachine(track or _flat(), [], sched, H, None, None)
 
     def test_rest_hold(self) -> None:
@@ -584,10 +600,12 @@ class MotionTest(unittest.TestCase):
         """READY->CLIMB / CLIMB->ARRIVAL 境界で、胴体基準の関節角変化がフレーム間で小さい。"""
 
         def unit(v: tuple) -> tuple:
+            """ベクトルを正規化する (零ベクトルは 1 で割る)。"""
             n = math.sqrt(sum(x * x for x in v)) or 1.0
             return tuple(x / n for x in v)
 
         def rel(parts: dict, k: str) -> tuple:
+            """胴体の座標系から見た部品 k の前方軸の向きを返す。"""
             t = [unit(_col(parts["torso"], i)) for i in range(3)]
             v = unit(_col(parts[k], 1))  # 腕・脚の前方軸
             return unit(tuple(sum(a * b for a, b in zip(v, c)) for c in t))
@@ -647,6 +665,7 @@ T_BEAR = config.T_BEAR_SURPRISE + config.T_BEAR_FLEE + 1.5
 
 
 def _event_sm(seg: tuple) -> tuple:
+    """イベント区間 seg を挟んだスケジュールの (状態機械, イベント) を返す。"""
     tr = _flat()
     sched = [
         ("walk", 0, 2, 0, 2.0, -1),
@@ -672,9 +691,12 @@ def _run_pos(sm: ClimbStateMachine) -> list:
 
 
 class EventMotionTest(unittest.TestCase):
+    """雪・熊・花などのイベント中の動きを検証する。"""
+
     T0 = config.T_SPAWN + config.T_READY
 
-    def _during(self, sm, a: float, b: float) -> list:
+    def _during(self, sm: ClimbStateMachine, a: float, b: float) -> list:
+        """区間 [a, b) 秒の登りフレームを (経過時間, 出力) の組で返す。"""
         return [
             (now - BASE - self.T0, o)
             for now, o in _run(sm)
@@ -793,10 +815,12 @@ class EventMotionTest(unittest.TestCase):
 
 
 def _finite_orthonormal_scaled(m: list) -> bool:
+    """行列 m が有限で、スケール付きの直交系かどうかを返す。"""
     return all(math.isfinite(x) for x in m) and (_similarity_scale(m) or 0.0) > 0.0
 
 
 def _run_wave(sm: WaveStateMachine) -> list:
+    """WaveStateMachine を finished まで回し、(now, out) を返す。"""
     res = []
     now = BASE
     while not sm.finished and len(res) < 1000:
@@ -806,10 +830,15 @@ def _run_wave(sm: WaveStateMachine) -> list:
 
 
 class WaveTest(unittest.TestCase):
+    """WaveStateMachine の手振りのフェーズと出力を検証する。"""
+
     EYE = (10.0, 0.0, 5.0)
     UPV = (0.0, 0.0, 1.0)
 
-    def _sm(self, n=UPV, eye=EYE, hooks=None) -> WaveStateMachine:
+    def _sm(
+        self, n: Vec = UPV, eye: Vec = EYE, hooks: Hooks | None = None
+    ) -> WaveStateMachine:
+        """山頂の原点で手を振る WaveStateMachine を作る。"""
         return WaveStateMachine((0.0, 0.0, 0.0), n, H, eye, hooks)
 
     def test_phases_and_outputs(self) -> None:

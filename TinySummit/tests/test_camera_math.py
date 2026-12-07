@@ -16,10 +16,12 @@ from TinySummit.animation.camera_math import (
     orbit_sweep,
 )
 from TinySummit.config import CAM_DIST_H
-from TinySummit.core.vec import smoothstep, v_dot, v_len, v_sub
+from TinySummit.core.vec import Vec, smoothstep, v_dot, v_len, v_sub
 
 
 class FollowPoseTest(unittest.TestCase):
+    """follow_cam_pose の姿勢の幾何を検証する。"""
+
     def test_pose_geometry(self) -> None:
         h = 1.5
         for r in ((1.0, 0.0, 0.3), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0)):
@@ -53,6 +55,8 @@ class FollowPoseTest(unittest.TestCase):
 
 
 class OrbitTest(unittest.TestCase):
+    """smoothstep と周回カメラの軌道を検証する。"""
+
     def test_smoothstep(self) -> None:
         self.assertEqual(smoothstep(0.0), 0.0)
         self.assertEqual(smoothstep(1.0), 1.0)
@@ -86,6 +90,8 @@ class OrbitTest(unittest.TestCase):
 
 
 class FollowCamStateTest(unittest.TestCase):
+    """FollowCamState の追従・遮蔽物回避・t_min を検証する。"""
+
     def test_follow_finite_and_converges(self) -> None:
         h = 1.0
         cam = FollowCamState(h, (10.0, -5.0, 4.0), (0.0, 0.0, 0.0))
@@ -105,7 +111,10 @@ class FollowCamStateTest(unittest.TestCase):
         cam.follow((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), 1.0 / 30)
         self.assertEqual(cam.sign, -1.0)
 
-    def _run(self, cam: FollowCamState, sec: float, pos=(0.0, 0.0, 0.0)) -> CameraFrame:
+    def _run(
+        self, cam: FollowCamState, sec: float, pos: Vec = (0.0, 0.0, 0.0)
+    ) -> CameraFrame:
+        """cam を sec 秒 (30fps) 進め、有限性を確認して最後のフレームを返す。"""
         frame = None
         for _ in range(int(sec * 30)):
             frame = cam.follow(pos, (1.0, 0.0, 0.0), 1.0 / 30)
@@ -117,7 +126,8 @@ class FollowCamStateTest(unittest.TestCase):
         # +X 側 (既定側) と真横 (90°) を遮る壁
         state = {"wall": True}
 
-        def ray_hit(a, b, t_min):
+        def ray_hit(a: Vec, b: Vec, t_min: float) -> float | None:
+            """壁がある間、b の x が a の x - 0.5 より大きい視線を遮る代役。"""
             return 0.5 if state["wall"] and b[0] > a[0] - 0.5 else None
 
         cam = FollowCamState(1.0, (10.0, 0.0, 0.0), (0.0, 0.0, 0.0), ray_hit)
@@ -137,7 +147,8 @@ class FollowCamStateTest(unittest.TestCase):
 
     def test_avoid_raises_when_sides_blocked(self) -> None:
         # 水平方向はすべて遮られ、上からだけ見える
-        def ray_hit(a, b, t_min):
+        def ray_hit(a: Vec, b: Vec, t_min: float) -> float | None:
+            """急な上向きの視線だけ通し、他を遮る代役。"""
             return None if b[2] - a[2] > 0.5 * v_len(v_sub(b, a)) else 0.5
 
         cam = FollowCamState(1.0, (10.0, 0.0, 0.0), (0.0, 0.0, 0.0), ray_hit)
@@ -158,7 +169,8 @@ class FollowCamStateTest(unittest.TestCase):
     def test_t_min_skips_near_ground(self) -> None:
         seen: list[float] = []
 
-        def ray_hit(a, b, t_min):
+        def ray_hit(a: Vec, b: Vec, t_min: float) -> float | None:
+            """渡された t_min を記録して常に遮らない代役。"""
             seen.append(t_min)
             return None
 

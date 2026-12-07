@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import time
 import unittest
+from collections.abc import Callable, Generator
 from types import SimpleNamespace
+from typing import Any
 from unittest import mock
 
 import _support
@@ -14,6 +16,7 @@ _support.install_fake_adsk()
 
 from TinySummit import config, expedition  # noqa: E402
 from TinySummit.core.route import MountainMesh, WaveSpot  # noqa: E402
+from TinySummit.core.vec import Vec  # noqa: E402
 from TinySummit import messages  # noqa: E402
 from TinySummit.messages import tr  # noqa: E402
 
@@ -21,37 +24,50 @@ CALLS: list[str] = []
 
 
 class _Entity:
+    """名前と有効フラグを持つ Fusion エンティティの代役。"""
+
     def __init__(self, name: str = "Body1") -> None:
+        """名前を設定し、有効状態にする。"""
         self.name = name
         self.isValid = True
 
 
 class _Group(_Entity):
+    """deleteMe で無効化される Fusion グループの代役。"""
+
     def deleteMe(self) -> None:
+        """削除呼び出しを記録して無効化する。"""
         CALLS.append("group.deleteMe")
         self.isValid = False
 
 
 class _Ticker:
-    def __init__(self, fire, interval) -> None:
+    """FrameTicker の代役。"""
+
+    def __init__(self, fire: Callable[[], Any], interval: float) -> None:
+        """コールバックと間隔を保持する。"""
         self.fire = fire
         self.interval = interval
         self.frame_done_count = 0
 
     def start(self) -> None:
+        """開始呼び出しを記録する。"""
         CALLS.append("ticker.start")
 
     def stop(self, timeout: float = 1.0) -> None:
+        """停止呼び出しを記録する。"""
         CALLS.append("ticker.stop")
 
     def frame_done(self) -> None:
+        """frame_done の呼び出し回数を数える。"""
         self.frame_done_count += 1
 
 
 class _Job:
     """開始時に同期実行する BackgroundJob の代役。"""
 
-    def __init__(self, fn, name: str = "") -> None:
+    def __init__(self, fn: Callable[[Callable[[], None]], Any], name: str = "") -> None:
+        """実行関数を保持し、未完了状態にする。"""
         self.fn = fn
         self.done = False
         self.result = None
@@ -59,6 +75,7 @@ class _Job:
         self.cancelled = False
 
     def start(self) -> None:
+        """fn を同期実行し、結果または例外を記録して完了にする。"""
         try:
             self.result = self.fn(lambda: None)
         except Exception as e:
@@ -66,37 +83,51 @@ class _Job:
         self.done = True
 
     def cancel(self) -> None:
+        """キャンセル呼び出しを記録する。"""
         CALLS.append("job.cancel")
 
     def join(self, timeout: float) -> bool:
+        """完了済みかどうかを返す。"""
         return self.done
 
 
 class _Camera:
+    """eye だけを持つカメラの代役。"""
+
     eye = SimpleNamespace(x=1.0, y=2.0, z=3.0)
 
 
 class _Viewport:
+    """camera を持つ Viewport の代役。"""
+
     camera = _Camera()
 
     def refresh(self) -> None:
+        """何もしない。"""
         pass
 
 
 class _UI:
+    """messageBox と選択を記録する UserInterface の代役。"""
+
     def __init__(self) -> None:
+        """メッセージボックスの記録と選択のクリア呼び出しを用意する。"""
         self.boxes: list[tuple] = []
         self.activeSelections = SimpleNamespace(
             count=0, clear=lambda: CALLS.append("sel.clear")
         )
 
-    def messageBox(self, *args) -> None:
+    def messageBox(self, *args: object) -> None:
+        """メッセージボックスの呼び出しと引数を記録する。"""
         CALLS.append("messageBox")
         self.boxes.append(args)
 
 
 class _App:
+    """ログとカスタムイベントを記録する Application の代役。"""
+
     def __init__(self) -> None:
+        """ドキュメント・ビューポート・UI と記録用リストを用意する。"""
         self.activeDocument = object()
         self.activeViewport = _Viewport()
         self.activeProduct = object()
@@ -105,45 +136,58 @@ class _App:
         self.fired: list[tuple] = []
 
     def log(self, text: str) -> None:
+        """ログを記録する。"""
         self.logs.append(text)
 
-    def fireCustomEvent(self, event_id, info) -> bool:
+    def fireCustomEvent(self, event_id: str, info: Any) -> bool:
+        """発火したカスタムイベントを記録して True を返す。"""
         self.fired.append((event_id, info))
         return True
 
 
 class _Rig:
+    """CameraRig の代役。"""
+
     instances: list = []
 
-    def __init__(self, app) -> None:
+    def __init__(self, app: Any) -> None:
+        """状態を初期化し、インスタンスを記録する。"""
         self.enabled = True
         self.restored = 0
         self.applied: list = []
         _Rig.instances.append(self)
 
-    def start_pose(self):
+    def start_pose(self) -> tuple[Vec, Vec]:
+        """開始姿勢 (eye, target) を返す。"""
         return (0.0, 0.0, 1.0), (0.0, 0.0, 0.0)
 
-    def apply(self, frame) -> None:
+    def apply(self, frame: Any) -> None:
+        """適用されたフレームを記録する。"""
         self.applied.append(frame)
 
     def restore(self) -> None:
+        """復元回数と呼び出しを記録する。"""
         self.restored += 1
         CALLS.append("rig.restore")
 
 
 class _Scene:
+    """Scene の代役 (適用された出力を記録する)。"""
+
     rope_fallbacks = 1
     cloth_refits = 2
 
-    def __init__(self, group, H, settings) -> None:
+    def __init__(self, group: Any, H: float, settings: Any) -> None:
+        """適用履歴とタイトルを初期化する。"""
         self.applied: list = []
         self.title = ""
 
     def set_title(self, text: str) -> None:
+        """タイトルを保持する。"""
         self.title = text
 
-    def apply(self, out) -> None:
+    def apply(self, out: Any) -> None:
+        """適用された出力を記録する。"""
         self.applied.append(out)
 
 
@@ -153,8 +197,17 @@ class _SM:
     instances: list = []
 
     def __init__(
-        self, track, sections, schedule, H, snap, cam, hooks, events=None
+        self,
+        track: Any,
+        sections: list,
+        schedule: list,
+        H: float,
+        snap: Callable[[Vec], Vec],
+        cam: Any,
+        hooks: Any,
+        events: list | None = None,
     ) -> None:
+        """引数を保持し、インスタンスを記録する。"""
         self.hooks = hooks
         self.events = events
         _SM.instances.append(self)
@@ -164,7 +217,8 @@ class _SM:
         self.rope_errors = 1
         self.camera_enabled = True
 
-    def update(self, now: float):
+    def update(self, now: float) -> SimpleNamespace:
+        """フレーム数を進め、3 フレーム目で完了にする。"""
         self.frames += 1
         if self.frames >= 3:
             self.finished = True
@@ -176,14 +230,18 @@ class _WaveSM:
 
     instances: list = []
 
-    def __init__(self, pos, normal, H, eye, hooks=None) -> None:
+    def __init__(
+        self, pos: Vec, normal: Vec, H: float, eye: Vec, hooks: Any = None
+    ) -> None:
+        """引数を保持し、インスタンスを記録する。"""
         self.args = (pos, normal, H, eye)
         self.finished = False
         self.frames = 0
         self.camera_enabled = False
         _WaveSM.instances.append(self)
 
-    def update(self, now: float):
+    def update(self, now: float) -> SimpleNamespace:
+        """フレーム数を進め、3 フレーム目で完了にする。"""
         self.frames += 1
         if self.frames >= 3:
             self.finished = True
@@ -191,6 +249,7 @@ class _WaveSM:
 
 
 def _plan() -> SimpleNamespace:
+    """ダミーの経路計画 (トラック・区間・統計) を返す。"""
     return SimpleNamespace(
         track=SimpleNamespace(length=5.0),
         sections=[(0.0, 1.0, True), (1.0, 1.5, True, True)],
@@ -217,11 +276,15 @@ def _plan() -> SimpleNamespace:
 
 
 def _mesh() -> MountainMesh:
+    """頂点 1 つだけの MountainMesh を返す。"""
     return MountainMesh(verts=[(0.0, 0.0, 0.0)], tris=[], owner=[0], diag=1.0)
 
 
 class ExpeditionTest(unittest.TestCase):
+    """Expedition のステージ遷移・終了処理・拡張を検証する。"""
+
     def setUp(self) -> None:
+        """Expedition の依存物をすべて代役に差し替える。"""
         CALLS.clear()
         _Rig.instances.clear()
         _WaveSM.instances.clear()
@@ -239,37 +302,52 @@ class ExpeditionTest(unittest.TestCase):
         self.tickers: list[_Ticker] = []
         self.hidden = ["h"]
 
-        def mk_ticker(fire, interval):
+        def mk_ticker(fire: Callable[[], Any], interval: float) -> _Ticker:
+            """ticker を作って記録する。"""
             t = _Ticker(fire, interval)
             self.tickers.append(t)
             return t
 
-        def mesh_job(bodies, settings):
+        def mesh_job(
+            bodies: list[Any], settings: Any
+        ) -> Generator[None, None, MountainMesh | None]:
+            """2 回 yield してから mesh_result を返すジェネレータ。"""
             yield
             yield
             return self.mesh_result
 
-        def plan_route(mesh, eye, size_ratio, tick, start_point=None):
+        def plan_route(
+            mesh: MountainMesh,
+            eye: Vec,
+            size_ratio: float,
+            tick: Callable[[], None],
+            start_point: Vec | None = None,
+        ) -> Any:
+            """引数を記録し、plan_result を返す (例外なら送出する)。"""
             self.plan_args = (mesh, eye, size_ratio)
             self.plan_start = start_point
             if isinstance(self.plan_result, Exception):
                 raise self.plan_result
             return self.plan_result
 
-        def mk_schedule(*a, **k):
+        def mk_schedule(*a: object, **k: object) -> list[tuple]:
+            """引数を記録して固定のスケジュールを返す。"""
             self.schedule_args = a
             self.schedule_kwargs = k
             return [("walk", 0.0, 1.0, 0.0, 1.0, -1)]
 
-        def mk_move_speed(*a, **k):
+        def mk_move_speed(*a: object, **k: object) -> float:
+            """引数を記録して固定の移動速度を返す。"""
             self.move_args = (a, k)
             return 1.5
 
-        def mk_pick(*a, **k):
+        def mk_pick(*a: object, **k: object) -> list[tuple[str, float]]:
+            """呼び出しを記録して固定のイベント選択を返す。"""
             self.pick_calls.append((a, k))
             return [("snow", 1.0)]
 
-        def mk_place(*a, **k):
+        def mk_place(*a: object, **k: object) -> list:
+            """呼び出しを記録して fake_events を返す。"""
             self.place_calls.append((a, k))
             return self.fake_events
 
@@ -311,7 +389,8 @@ class ExpeditionTest(unittest.TestCase):
             self.addCleanup(p.stop)
         self.addCleanup(lambda: expedition.EXTENSIONS.clear())
 
-    def make(self, start_point=None, **kw) -> expedition.Expedition:
+    def make(self, start_point: Vec | None = None, **kw: Any) -> expedition.Expedition:
+        """設定を作って Expedition を開始して返す。"""
         settings = config.Settings(**{"debug": False, **kw})
         exp = expedition.Expedition(
             self.app,
@@ -324,7 +403,8 @@ class ExpeditionTest(unittest.TestCase):
         exp.start()
         return exp
 
-    def run_until_animate(self, exp) -> None:
+    def run_until_animate(self, exp: expedition.Expedition) -> None:
+        """animate ステージになるまでフレームを進める。"""
         for i in range(5):
             exp.on_frame(exp.t_start + 1.0 + i)
             if exp.stage == "animate":
@@ -332,6 +412,7 @@ class ExpeditionTest(unittest.TestCase):
         self.fail(f"stage={exp.stage}")
 
     def box_texts(self) -> list[str]:
+        """表示されたメッセージボックスの本文を返す。"""
         return [b[0] for b in self.app.userInterface.boxes]
 
     def test_start_ticker_fires_event(self) -> None:
@@ -653,7 +734,8 @@ class ExpeditionTest(unittest.TestCase):
     def test_extensions_called_and_failure_isolated(self) -> None:
         got: list = []
 
-        def bad(e) -> None:
+        def bad(e: Any) -> None:
+            """常に RuntimeError を送出する拡張。"""
             raise RuntimeError("ext")
 
         expedition.EXTENSIONS.extend([bad, got.append])

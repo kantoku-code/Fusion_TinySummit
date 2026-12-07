@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import adsk.core as core
 
 from ..animation.camera_math import CameraFrame
@@ -14,7 +16,8 @@ _MAX_FAILS = 3
 class CameraRig:
     """元カメラを保存し、フレームごとにカメラへ書き込む。失敗が続けば無効化する。"""
 
-    def __init__(self, app) -> None:
+    def __init__(self, app: Any) -> None:
+        """アクティブなビューポートと元カメラを保存する。"""
         self.app = app
         self.vp = app.activeViewport
         self.doc = app.activeDocument

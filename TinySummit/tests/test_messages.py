@@ -27,6 +27,7 @@ def _source_files() -> list[Path]:
 
 
 def _is_tr(func: ast.expr) -> bool:
+    """func が tr(...) 呼び出しの関数部かどうかを返す。"""
     return (isinstance(func, ast.Name) and func.id == "tr") or (
         isinstance(func, ast.Attribute) and func.attr == "tr"
     )
@@ -44,10 +45,14 @@ def _fields(template: str) -> list[tuple[str, str]]:
 
 
 class MessagesTest(unittest.TestCase):
+    """messages の翻訳キー・書式フィールド・言語切替を検証する。"""
+
     def setUp(self) -> None:
+        """現在の言語を退避する。"""
         self._saved = messages.current_language()
 
     def tearDown(self) -> None:
+        """退避した言語を復元する。"""
         messages.set_language(self._saved)
 
     def test_tr_keys_exist(self) -> None:

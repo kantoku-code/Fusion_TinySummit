@@ -13,6 +13,8 @@ from TinySummit.core import matrix, vec
 
 
 class ImportWithoutAdskTest(unittest.TestCase):
+    """adsk なしで純粋モジュールを import できることを検証する。"""
+
     def test_pure_modules_do_not_import_adsk(self) -> None:
         self.assertEqual(config.GROUP_ID, "TinySummit.v1")
         self.assertEqual(messages.tr("ok_button"), messages.MESSAGES["en"]["ok_button"])
@@ -21,6 +23,8 @@ class ImportWithoutAdskTest(unittest.TestCase):
 
 
 class VecTest(unittest.TestCase):
+    """vec のベクトル演算を検証する。"""
+
     def test_basic_ops(self) -> None:
         self.assertEqual(vec.v_add((1, 2, 3), (4, 5, 6)), (5, 7, 9))
         self.assertEqual(vec.v_cross((1, 0, 0), (0, 1, 0)), (0, 0, 1))
@@ -44,6 +48,8 @@ class VecTest(unittest.TestCase):
 
 
 class MatrixTest(unittest.TestCase):
+    """matrix の行列演算を検証する。"""
+
     def test_frame_is_rigid_right_handed(self) -> None:
         f = vec.v_norm((1.0, 2.0, 0.5))
         x = vec.v_norm(vec.v_cross(f, (0.0, 0.0, 1.0)))
@@ -85,6 +91,8 @@ class MatrixTest(unittest.TestCase):
 
 
 class SyntheticMountainTest(unittest.TestCase):
+    """合成の山のチャンク構成を検証する。"""
+
     def test_chunks(self) -> None:
         chunks = _support.synthetic_mountain()
         self.assertEqual(sum(len(c[0]) for c in chunks), 64 * 2 + 16 * 4)

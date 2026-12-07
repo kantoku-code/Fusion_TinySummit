@@ -13,12 +13,15 @@ from TinySummit.core.vec import v_len, v_sub
 
 
 def _prof(angs: list, ds: float = 0.25, dz: float = 0.0) -> track.Track:
+    """角度 (度) のリストから法線を傾けたトラックを作る。"""
     pts = [(i * ds, 0.0, i * dz) for i in range(len(angs))]
     nr = [(math.sin(math.radians(a)), 0.0, math.cos(math.radians(a))) for a in angs]
     return track.Track(pts, nr, 1.0)
 
 
 class PathPostTest(unittest.TestCase):
+    """経路の再サンプル・平滑化・再投影とトラック化を検証する。"""
+
     def test_resample_smooth_reproject_track(self) -> None:
         verts, tris = mesh.merge_mesh(_support.synthetic_mountain(), 1e-6)
         normals = mesh.vertex_normals(verts, tris)
@@ -69,6 +72,8 @@ class PathPostTest(unittest.TestCase):
 
 
 class RopeSectionsTest(unittest.TestCase):
+    """rope_sections のロープ区間の検出を検証する。"""
+
     def test_sections(self) -> None:
         secs = track.rope_sections(_prof([0] * 10 + [90] * 10 + [0] * 10), 1.0)
         self.assertEqual(len(secs), 1)

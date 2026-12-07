@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import adsk.core as core
 import adsk.fusion as fusion
 
@@ -11,7 +13,7 @@ from ..character.model import box
 from ..core.vec import Vec
 
 
-def new_group(root):
+def new_group(root: Any) -> Any:
     """TinySummit 用の CustomGraphicsGroup を作成する。"""
     group = root.customGraphicsGroups.add()
     try:
@@ -21,7 +23,7 @@ def new_group(root):
     return group
 
 
-def clear_old_groups(root) -> int:
+def clear_old_groups(root: Any) -> int:
     """id == GROUP_ID のグループだけを削除する (他スクリプトのものには触れない)。"""
     groups = root.customGraphicsGroups
     n = 0
@@ -36,7 +38,7 @@ def clear_old_groups(root) -> int:
     return n
 
 
-def effect(rgb: tuple, shaded: bool = True):
+def effect(rgb: tuple, shaded: bool = True) -> Any:
     """陰影付き BasicMaterialColorEffect を作る。失敗時は SolidColorEffect を返す。"""
     col = core.Color.create(rgb[0], rgb[1], rgb[2], 255)
     if shaded:
@@ -52,7 +54,7 @@ def effect(rgb: tuple, shaded: bool = True):
     return fusion.CustomGraphicsSolidColorEffect.create(col)
 
 
-def add_part(group, coords: list, normals: list, idx: list, eff):
+def add_part(group: Any, coords: list, normals: list, idx: list, eff: Any) -> Any:
     """メッシュをグループへ追加する。"""
     cg = fusion.CustomGraphicsCoordinates.create(coords)
     mesh = group.addMesh(cg, idx, normals, idx)
@@ -60,14 +62,14 @@ def add_part(group, coords: list, normals: list, idx: list, eff):
     return mesh
 
 
-def apply_m(ent, m16: list) -> None:
+def apply_m(ent: Any, m16: list) -> None:
     """エンティティへ 4x4 行列を適用する。"""
     m = core.Matrix3D.create()
     m.setWithArray(m16)
     ent.transform = m
 
 
-def draw_trail(group, pts: list, rgb: tuple, weight: int = 3):
+def draw_trail(group: Any, pts: list, rgb: tuple, weight: int = 3) -> Any:
     """折れ線の軌跡を描く。"""
     flat = [c for p in pts for c in p]
     cg = fusion.CustomGraphicsCoordinates.create(flat)
@@ -79,7 +81,7 @@ def draw_trail(group, pts: list, rgb: tuple, weight: int = 3):
     return line
 
 
-def add_marker(group, center: Vec, size: float, rgb: tuple):
+def add_marker(group: Any, center: Vec, size: float, rgb: tuple) -> Any:
     """デバッグ用の小さな箱マーカーを追加する。"""
     coords, normals, idx = box(center[0], center[1], center[2], size, size, size)
     return add_part(group, coords, normals, idx, effect(rgb))

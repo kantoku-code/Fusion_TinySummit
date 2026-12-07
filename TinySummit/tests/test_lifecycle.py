@@ -7,6 +7,8 @@ import importlib
 import sys
 import types
 import unittest
+from collections.abc import Callable
+from typing import Any
 from unittest import mock
 
 import _support
@@ -27,51 +29,74 @@ from TinySummit.messages import tr  # noqa: E402
 
 
 class _Event:
+    """ハンドラーを保持する Fusion イベントの代役。"""
+
     def __init__(self) -> None:
+        """ハンドラー一覧を初期化する。"""
         self.handlers: list = []
 
-    def add(self, handler) -> None:
+    def add(self, handler: Any) -> None:
+        """ハンドラーを追加する。"""
         self.handlers.append(handler)
 
-    def remove(self, handler) -> None:
+    def remove(self, handler: Any) -> None:
+        """ハンドラーを取り除く。"""
         self.handlers.remove(handler)
 
 
 class _Item:
-    def __init__(self, owner) -> None:
+    """所有者から削除できる UI 項目の代役。"""
+
+    def __init__(self, owner: Any) -> None:
+        """所有者を保持する。"""
         self.owner = owner
         self.deleted = False
 
     def deleteMe(self) -> None:
+        """削除済みにして所有者の項目を外す。"""
         self.deleted = True
         self.owner.item = None
 
 
 class _Control(_Item):
+    """昇格フラグを持つコントロールの代役。"""
+
     isPromoted = False
     isPromotedByDefault = False
 
 
 class _Controls:
+    """項目を 1 つ持つ ToolbarControls の代役。"""
+
     def __init__(self) -> None:
+        """項目を空にする。"""
         self.item = None
 
-    def itemById(self, _id):
+    def itemById(self, _id: str) -> Any:
+        """現在の項目を返す。"""
         return self.item
 
-    def addCommand(self, _definition):
+    def addCommand(self, _definition: Any) -> _Control:
+        """コントロールを作って保持し、返す。"""
         self.item = _Control(self)
         return self.item
 
 
 class _Definitions:
+    """項目を 1 つ持つ CommandDefinitions の代役。"""
+
     def __init__(self) -> None:
+        """項目を空にする。"""
         self.item = None
 
-    def itemById(self, _id):
+    def itemById(self, _id: str) -> Any:
+        """現在の項目を返す。"""
         return self.item
 
-    def addButtonDefinition(self, _id, name, tooltip, resources):
+    def addButtonDefinition(
+        self, _id: str, name: str, tooltip: str, resources: str
+    ) -> _Item:
+        """名前・ツールチップ・リソースを持つ定義を作って保持し、返す。"""
         self.item = _Item(self)
         self.item.name = name
         self.item.tooltip = tooltip
@@ -81,28 +106,38 @@ class _Definitions:
 
 
 class _SelectionInput:
+    """フィルターと選択数の上下限を記録する SelectionCommandInput の代役。"""
+
     def __init__(self) -> None:
+        """記録用の状態を初期化する。"""
         self.filters: list = []
         self.limits = None
 
-    def addSelectionFilter(self, name) -> None:
+    def addSelectionFilter(self, name: str) -> None:
+        """選択フィルターを記録する。"""
         self.filters.append(name)
 
-    def setSelectionLimits(self, *limits) -> None:
+    def setSelectionLimits(self, *limits: int) -> None:
+        """選択数の上下限を記録する。"""
         self.limits = limits
 
 
 class _CommandInputs:
+    """addSelectionInput の呼び出しを記録する CommandInputs の代役。"""
+
     def __init__(self) -> None:
+        """呼び出し履歴と選択入力を用意する。"""
         self.calls: list = []
         self.selection = _SelectionInput()
 
-    def addSelectionInput(self, *args):
+    def addSelectionInput(self, *args: Any) -> _SelectionInput:
+        """引数を記録して選択入力を返す。"""
         self.calls.append(args)
         return self.selection
 
 
-def _command():
+def _command() -> types.SimpleNamespace:
+    """各イベントを持つ Command の代役を返す。"""
     command = types.SimpleNamespace(commandInputs=_CommandInputs(), okButtonText="")
     for name in ("preSelect", "inputChanged", "validateInputs", "execute", "destroy"):
         setattr(command, name, _Event())
@@ -110,11 +145,20 @@ def _command():
 
 
 class _FakeExpedition:
+    """Expedition の代役 (呼び出しを記録する)。"""
+
     instances: list = []
 
     def __init__(
-        self, app, bodies, settings, frame_event_id, on_end, start_point=None
+        self,
+        app: Any,
+        bodies: Any,
+        settings: Any,
+        frame_event_id: str,
+        on_end: Callable[[Any], None],
+        start_point: Any = None,
     ) -> None:
+        """引数を保持し、インスタンスを記録する。"""
         self.start_point = start_point
         self.app = app
         self.bodies = bodies
@@ -127,21 +171,27 @@ class _FakeExpedition:
         _FakeExpedition.instances.append(self)
 
     def start(self) -> None:
+        """開始を記録する。"""
         self.calls.append(("start",))
 
-    def on_frame(self, now) -> None:
+    def on_frame(self, now: float) -> None:
+        """フレーム通知を記録する。"""
         self.calls.append(("frame", now))
 
-    def on_document_activated(self, document) -> None:
+    def on_document_activated(self, document: Any) -> None:
+        """ドキュメント有効化の通知を記録する。"""
         self.calls.append(("activated", document))
 
-    def on_document_closing(self, document) -> None:
+    def on_document_closing(self, document: Any) -> None:
+        """ドキュメントを閉じる通知を記録する。"""
         self.calls.append(("closing", document))
 
-    def on_command_starting(self, command_id) -> None:
+    def on_command_starting(self, command_id: str) -> None:
+        """コマンド開始の通知を記録する。"""
         self.calls.append(("command", command_id))
 
-    def abort(self, reason) -> None:
+    def abort(self, reason: str) -> None:
+        """中断を記録し、有効なら終了コールバックを呼ぶ。"""
         self.calls.append(("abort", reason))
         if self.active:
             self.active = False
@@ -149,7 +199,10 @@ class _FakeExpedition:
 
 
 class TinySummitLifecycleTest(unittest.TestCase):
+    """アドインの run / stop とイベント登録・実行処理を検証する。"""
+
     def setUp(self) -> None:
+        """各種の代役とパッチを準備する。"""
         self._language = messages.current_language()
         addin._handlers.clear()
         addin._sessions.clear()
@@ -187,6 +240,7 @@ class TinySummitLifecycleTest(unittest.TestCase):
             patch.start()
 
     def tearDown(self) -> None:
+        """パッチと登録状態を元に戻す。"""
         messages.set_language(self._language)
         for patch in reversed(self.patches):
             patch.stop()
@@ -195,17 +249,20 @@ class TinySummitLifecycleTest(unittest.TestCase):
         addin._custom_event_ids.clear()
         addin._expedition = None
 
-    def _register(self, event_id):
+    def _register(self, event_id: str) -> _Event:
+        """登録されたカスタムイベントを記録して返す。"""
         self.registered.append(event_id)
         event = _Event()
         self.custom_events[event_id] = event
         return event
 
-    def _unregister(self, event_id):
+    def _unregister(self, event_id: str) -> bool:
+        """登録解除を記録して True を返す。"""
         self.unregistered.append(event_id)
         return True
 
-    def _app_events(self):
+    def _app_events(self) -> list[_Event]:
+        """アドインが購読するアプリのイベントを返す。"""
         return [
             self.app.documentActivated,
             self.app.documentClosing,
@@ -213,7 +270,8 @@ class TinySummitLifecycleTest(unittest.TestCase):
             self.custom_events[addin._FRAME_EVENT_ID],
         ]
 
-    def _create_command(self):
+    def _create_command(self) -> types.SimpleNamespace:
+        """commandCreated を通知し、作られた Command の代役を返す。"""
         command = _command()
         with mock.patch.object(
             addin.adsk.fusion.Design, "cast", return_value=object(), create=True
@@ -333,7 +391,8 @@ class TinySummitLifecycleTest(unittest.TestCase):
         self.assertIsNone(addin._expedition)
         addin.stop(None)
 
-    def _execute_with_selection(self, selections):
+    def _execute_with_selection(self, selections: list[Any]) -> _FakeExpedition:
+        """選択を与えて実行ハンドラーを呼び、作られた Expedition の代役を返す。"""
         body_input = types.SimpleNamespace(
             selectionCount=len(selections), selection=lambda i: selections[i]
         )
@@ -362,8 +421,11 @@ class TinySummitLifecycleTest(unittest.TestCase):
         self.assertIsNone(exp.start_point)
 
         class _Broken:
+            """point の参照で例外を送出する選択の代役。"""
+
             @property
-            def point(self):
+            def point(self) -> Any:
+                """参照すると RuntimeError を送出する。"""
                 raise RuntimeError("no point")
 
         exp = self._execute_with_selection([_Broken()])
@@ -438,6 +500,8 @@ class TinySummitLifecycleTest(unittest.TestCase):
 
 
 class SubpackageShadowTest(unittest.TestCase):
+    """入口がサブパッケージ名のグローバルを参照しないことを検証する。"""
+
     def test_entry_does_not_use_subpackage_names(self) -> None:
         """入口がサブパッケージと同名のグローバル (core 等) を参照しないことを確認する。"""
         import ast

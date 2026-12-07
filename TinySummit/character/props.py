@@ -67,7 +67,8 @@ def cloth_normal_indices(nx: int = FLAG_NX, ny: int = FLAG_NY) -> list:
     return ([0] * 6 + [1] * 6) * (nx * ny)
 
 
-def _merge(boxes) -> tuple:
+def _merge(boxes: list[tuple]) -> tuple:
+    """複数の (coords, normals, idx) を 1 つのメッシュへ結合する。"""
     coords: list = []
     normals: list = []
     idx: list = []
@@ -112,6 +113,7 @@ _OCTA_V = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 
 
 def _octa_faces() -> list:
+    """正八面体の各面を頂点 index の組 (外向き巻き順) で返す。"""
     faces = []
     for ix in (0, 1):
         for iy in (2, 3):

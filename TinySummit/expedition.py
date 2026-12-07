@@ -74,6 +74,7 @@ class Expedition:
         on_end: Callable[[Expedition], None],
         start_point: Vec | None = None,
     ) -> None:
+        """アプリ・対象ボディ・設定・終了コールバックを保持し idle 状態で初期化する。"""
         self.app = app
         self.ui = app.userInterface
         self.bodies = list(bodies)

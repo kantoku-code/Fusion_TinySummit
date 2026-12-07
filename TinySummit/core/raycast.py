@@ -21,6 +21,7 @@ class TriGrid:
         cell: float,
         tick: Callable[[], None] | None = None,
     ) -> None:
+        """三角形を AABB で一様グリッドのセルへ登録する。"""
         self.verts = verts
         self.tris = tris
         self.cell = cell if cell > 0.0 else 1.0

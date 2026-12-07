@@ -17,6 +17,8 @@ def _quad(z: float, lo: float, hi: float) -> tuple[list, list]:
 
 
 class TriGridTest(unittest.TestCase):
+    """TriGrid の線分と三角形の交差判定を検証する。"""
+
     def test_hit_fraction(self) -> None:
         vs, ts = _quad(0.0, -1.0, 1.0)
         g = TriGrid(vs, ts, 0.5)

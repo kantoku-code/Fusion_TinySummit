@@ -21,17 +21,20 @@ from TinySummit.config import (
     T_SNOW,
 )
 from TinySummit.core.track import Track
+from TinySummit.core.vec import Vec
 
 
 def _flat(n: int = 100) -> Track:
+    """傾斜のない (水平な) トラックを作る。"""
     return Track([(i * 0.3, 0.0, 0.0) for i in range(n)], [(0.0, 0.0, 1.0)] * n, 1.0)
 
 
 def _steep(n: int = 100) -> Track:
+    """法線が水平で急斜面扱いになるトラックを作る。"""
     return Track([(i * 0.3, 0.0, 0.0) for i in range(n)], [(1.0, 0.0, 0.0)] * n, 1.0)
 
 
-def _floor_hit(a, b):
+def _floor_hit(a: Vec, b: Vec) -> float | None:
     """z=0 の水平面との交差 (鉛直線分用)。"""
     if (a[2] - 0.0) * (b[2] - 0.0) > 0 or a[2] == b[2]:
         return None
@@ -39,6 +42,8 @@ def _floor_hit(a, b):
 
 
 class FreeRangesTest(unittest.TestCase):
+    """free_ranges のイベント配置可能区間を検証する。"""
+
     def test_excludes_ends_and_ropes(self) -> None:
         tr = _flat()
         L = tr.length
@@ -56,6 +61,8 @@ class FreeRangesTest(unittest.TestCase):
 
 
 class PickEventsTest(unittest.TestCase):
+    """pick_events のイベント選択 (確率・間隔・勾配) を検証する。"""
+
     def test_prob_zero_and_one(self) -> None:
         tr = _flat(300)
         for seed in range(5):
@@ -126,7 +133,10 @@ class PickEventsTest(unittest.TestCase):
 
 
 class PlaceEventsTest(unittest.TestCase):
-    def _sched(self, tr: Track):
+    """place_events のイベント配置 (熊の見通し判定含む) を検証する。"""
+
+    def _sched(self, tr: Track) -> list:
+        """snow・bear・flower を含むスケジュールを作る。"""
         return build_schedule(
             tr.length,
             [],
@@ -177,7 +187,8 @@ class PlaceEventsTest(unittest.TestCase):
         pos = tr.sample(12.0)[0]
 
         # 鉛直 (地面) は通し、視線 (水平寄り) だけ最初の候補方向 (+y 側) を遮る
-        def hit(a, b):
+        def hit(a: Vec, b: Vec) -> float | None:
+            """鉛直線分は床で、それ以外は pos より奥の線分だけ遮る代役。"""
             if abs(a[0] - b[0]) < 1e-9 and abs(a[1] - b[1]) < 1e-9:
                 return _floor_hit(a, b)
             return 0.5 if b[1] > pos[1] + 1.0 else None
@@ -197,7 +208,8 @@ class PlaceEventsTest(unittest.TestCase):
         tr = _flat()
         sc = build_schedule(tr.length, [], 30.0, events=[("bear", 12.0)])
 
-        def blocked(a, b):
+        def blocked(a: Vec, b: Vec) -> float | None:
+            """鉛直線分は床で、それ以外は常に遮る代役。"""
             return _floor_hit(a, b) if a[0] == b[0] and a[1] == b[1] else 0.1
 
         bear = events.place_events(tr, sc, 1.0, blocked)[0]
@@ -205,6 +217,8 @@ class PlaceEventsTest(unittest.TestCase):
 
 
 class SnowTest(unittest.TestCase):
+    """snow_table の雪片テーブルを検証する。"""
+
     def test_table(self) -> None:
         t = events.snow_table(7)
         self.assertEqual(len(t), SNOW_COUNT)

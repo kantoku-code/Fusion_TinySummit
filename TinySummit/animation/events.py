@@ -56,6 +56,7 @@ def free_ranges(track: Track, sections: list, H: float) -> list[tuple[float, flo
 
 
 def _slope_deg(track: Track, s: float) -> float:
+    """経路上の弧長 s での斜面角 (度) を返す。"""
     return 90.0 * track.sample(s)[3]
 
 
@@ -140,6 +141,7 @@ def ground(p: Vec, H: float, hit: Hit | None) -> Vec | None:
 
 
 def _horizontal(v: Vec, fallback: Vec) -> Vec:
+    """v の水平成分を正規化して返す。退化していれば fallback を返す。"""
     h = v_norm((v[0], v[1], 0.0))
     return h if v_len(h) > 1e-9 else fallback
 

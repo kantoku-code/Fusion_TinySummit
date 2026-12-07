@@ -43,6 +43,7 @@ from TinySummit.core.vec import v_cross, v_dot, v_len, v_norm, v_scale, v_sub
 
 
 def _root() -> list[float]:
+    """斜めの前方向を持つ 4x4 フレーム行列 (16 要素) を返す。"""
     f = v_norm((1.0, 2.0, 0.5))
     x = v_norm(v_cross(f, (0.0, 0.0, 1.0)))
     z = v_cross(x, f)
@@ -50,6 +51,8 @@ def _root() -> list[float]:
 
 
 class TestBox(unittest.TestCase):
+    """box の頂点・法線・index を検証する。"""
+
     def test_box(self) -> None:
         c, nm, ix = box(0.0, 0.0, 0.0, 2.0, 2.0, 2.0)
         self.assertEqual((len(c), len(nm), len(ix)), (72, 72, 36))
@@ -61,6 +64,8 @@ class TestBox(unittest.TestCase):
 
 
 class TestClimber(unittest.TestCase):
+    """build_climber のモデル構成と関節・ポーズの姿勢を検証する。"""
+
     def test_build(self) -> None:
         parts = build_climber(2.0)
         self.assertLess(sum(len(p[5]) // 3 for p in parts), 2000)
@@ -123,6 +128,8 @@ class TestClimber(unittest.TestCase):
 
 
 class TestPoses(unittest.TestCase):
+    """pose の基本ポーズと pose_lerp を検証する。"""
+
     def test_stand_is_zero(self) -> None:
         zero = {"hipL": 0.0, "hipR": 0.0, "shL": 0.0, "shR": 0.0, "neck": 0.0}
         self.assertEqual(pose("stand", 0.3, 1.0, 0.7), zero)
@@ -136,6 +143,8 @@ class TestPoses(unittest.TestCase):
 
 
 class TestFlag(unittest.TestCase):
+    """旗の布とポールの形状を検証する。"""
+
     def test_cloth(self) -> None:
         H = 2.0
         nx, ny = FLAG_NX, FLAG_NY
@@ -166,6 +175,8 @@ class TestFlag(unittest.TestCase):
 
 
 class TestExtendedPoseAndMatrices(unittest.TestCase):
+    """拡張ポーズと部品行列 (スケール・傾き・向き) を検証する。"""
+
     NEW_MODES = (
         "hike", "scramble", "rest", "sit", "drink", "draw_flag", "idle", "wave"
     )  # fmt: skip
@@ -267,12 +278,15 @@ class TestExtendedPoseAndMatrices(unittest.TestCase):
 
 
 def _check_mesh(tc: unittest.TestCase, c: list, n: list, idx: list) -> None:
+    """メッシュの座標・法線・index の長さと範囲の整合を検証する。"""
     tc.assertEqual(len(n), len(c))
     tc.assertEqual(len(idx) % 3, 0)
     tc.assertTrue(0 <= min(idx) and max(idx) < len(c) // 3)
 
 
 class TestProps(unittest.TestCase):
+    """熊・花・雪のメッシュ形状を検証する。"""
+
     def test_bear(self) -> None:
         c, n, idx = bear(2.0)
         _check_mesh(self, c, n, idx)

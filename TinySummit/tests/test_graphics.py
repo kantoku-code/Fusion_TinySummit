@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
+from typing import Any
 
 import _support
 
@@ -19,28 +20,37 @@ from TinySummit.graphics import primitives, scene  # noqa: E402
 
 
 class _Ent:
+    """座標と削除状態を持つ CustomGraphics エンティティの代役。"""
+
     def __init__(self, fail_coords: bool = False) -> None:
+        """座標設定の失敗指定を受け取り、状態を初期化する。"""
         self.deleted = False
         self.transform = None
         self.fail_coords = fail_coords
         self._coords = None
 
     @property
-    def coordinates(self):
+    def coordinates(self) -> Any:
+        """最後に設定された座標を返す。"""
         return self._coords
 
     @coordinates.setter
-    def coordinates(self, v) -> None:
+    def coordinates(self, v: Any) -> None:
+        """座標を設定する (失敗指定なら RuntimeError を送出する)。"""
         if self.fail_coords:
             raise RuntimeError("refused")
         self._coords = v
 
     def deleteMe(self) -> None:
+        """削除済みにする。"""
         self.deleted = True
 
 
 class _Group:
+    """メッシュ・線・テキストを記録する CustomGraphicsGroup の代役。"""
+
     def __init__(self, gid: str = "") -> None:
+        """ID と記録用リストを初期化する。"""
         self.id = gid
         self.meshes: list[_Ent] = []
         self.lines: list[_Ent] = []
@@ -48,17 +58,20 @@ class _Group:
         self.deleted = False
         self.fail_coords = False
 
-    def addMesh(self, *a) -> _Ent:
+    def addMesh(self, *a: Any) -> _Ent:
+        """メッシュのエンティティを作って記録する。"""
         e = _Ent(self.fail_coords)
         self.meshes.append(e)
         return e
 
-    def addLines(self, *a) -> _Ent:
+    def addLines(self, *a: Any) -> _Ent:
+        """線のエンティティを作って記録する。"""
         e = _Ent()
         self.lines.append(e)
         return e
 
-    def addText(self, *a) -> _Ent:
+    def addText(self, *a: Any) -> _Ent:
+        """引数とサイズを持つテキストのエンティティを作って記録する。"""
         e = _Ent()
         e.args = a
         e.width, e.height = 4.0, 1.0
@@ -66,39 +79,53 @@ class _Group:
         return e
 
     def deleteMe(self) -> None:
+        """削除済みにする。"""
         self.deleted = True
 
 
 class _Groups:
+    """グループの一覧を返す CustomGraphicsGroups の代役。"""
+
     def __init__(self, items: list) -> None:
+        """グループの一覧を保持する。"""
         self.items = items
 
     @property
     def count(self) -> int:
+        """グループ数を返す。"""
         return len(self.items)
 
-    def item(self, i: int):
+    def item(self, i: int) -> Any:
+        """i 番目のグループを返す。"""
         return self.items[i]
 
 
 class _Cam:
+    """eye と target を持つ Camera の代役。"""
+
     def __init__(self) -> None:
+        """eye と target を初期化する。"""
         self.eye = SimpleNamespace(x=1.0, y=2.0, z=3.0)
         self.target = SimpleNamespace(x=0.0, y=0.0, z=0.0)
 
 
 class _Viewport:
+    """camera の設定を記録する Viewport の代役。"""
+
     def __init__(self) -> None:
+        """カメラと失敗指定・設定回数を初期化する。"""
         self._cam = _Cam()
         self.fail = False
         self.sets = 0
 
     @property
-    def camera(self):
+    def camera(self) -> Any:
+        """現在のカメラを返す。"""
         return self._cam
 
     @camera.setter
-    def camera(self, c) -> None:
+    def camera(self, c: Any) -> None:
+        """カメラを設定して回数を数える (失敗指定なら RuntimeError を送出する)。"""
         if self.fail:
             raise RuntimeError("camera")
         self._cam = c
@@ -106,19 +133,28 @@ class _Viewport:
 
 
 class _App:
+    """ビューポートとドキュメントを持つ Application の代役。"""
+
     def __init__(self) -> None:
+        """ビューポートとドキュメントを用意する。"""
         self.activeViewport = _Viewport()
         self.activeDocument = object()
 
 
 class _Pt:
+    """create が引数をそのまま返す Point3D 等の代役。"""
+
     @staticmethod
-    def create(*a):
+    def create(*a: Any) -> tuple[Any, ...]:
+        """引数のタプルをそのまま返す。"""
         return a
 
 
 class _Mat:
-    def setWithArray(self, a) -> None:
+    """setWithArray で配列を記録する Matrix3D の代役。"""
+
+    def setWithArray(self, a: Any) -> None:
+        """渡された配列を保持する。"""
         self.a = a
 
 
@@ -148,6 +184,7 @@ def setUpModule() -> None:
 
 
 def tearDownModule() -> None:
+    """差し替えた static create を元に戻す。"""
     for cls in _patched:
         try:
             del cls.create
@@ -156,13 +193,16 @@ def tearDownModule() -> None:
     _patched.clear()
 
 
-def _out(**kw):
+def _out(**kw: Any) -> SimpleNamespace:
+    """既定値を kw で上書きした Scene.apply の出力の代役を返す。"""
     d = {"parts": {}, "rope": None, "flag": None, "camera": None}
     d.update(kw)
     return SimpleNamespace(**d)
 
 
 class PrimitivesTest(unittest.TestCase):
+    """clear_old_groups の対象グループ選別を検証する。"""
+
     def test_clear_old_groups_only_own(self) -> None:
         mine1, other, mine2 = (
             _Group(config.GROUP_ID),
@@ -176,6 +216,8 @@ class PrimitivesTest(unittest.TestCase):
 
 
 class SceneTest(unittest.TestCase):
+    """Scene の各ビュー (登山者・ロープ・旗・カップ・雪・熊・花・タイトル) の適用を検証する。"""
+
     def test_climber_one_mesh_per_part(self) -> None:
         g = _Group()
         view = scene.ClimberView(g, 1.0)
@@ -400,6 +442,8 @@ class SceneTest(unittest.TestCase):
 
 
 class CameraRigTest(unittest.TestCase):
+    """CameraRig の開始姿勢・失敗時の無効化・復元を検証する。"""
+
     def test_start_pose(self) -> None:
         rig = camera_mod.CameraRig(_App())
         self.assertEqual(rig.start_pose(), ((1.0, 2.0, 3.0), (0.0, 0.0, 0.0)))

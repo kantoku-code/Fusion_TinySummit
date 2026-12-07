@@ -164,10 +164,12 @@ def classify_motion(prev: Motion | None, deg: float) -> Motion:
 
 
 def _one_hot(m: Motion) -> dict:
+    """目標の歩行モードだけ 1 の重み辞書を返す。"""
     return {g: (1.0 if g is m else 0.0) for g in _GAITS}
 
 
 def _ease(dt: float, tau: float = _GAIT_TAU) -> float:
+    """時間差 dt に対する指数平滑の係数 (0 から 1) を返す。"""
     return 1.0 - math.exp(-dt / tau) if dt > 0.0 else 0.0
 
 
@@ -182,10 +184,12 @@ def _smooth_weights(w: dict, target: Motion, dt: float) -> dict:
 
 
 def _mix(w: dict, table: dict) -> float:
+    """歩行モード重み w でテーブルの値を加重和する。"""
     return sum(w[g] * table[g] for g in _GAITS)
 
 
 def _blend_poses(pairs: list) -> dict:
+    """(重み, ポーズ辞書) の組を重み付きで混ぜたポーズ辞書を返す。"""
     keys: set = set().union(*(d.keys() for _, d in pairs))
     return {k: sum(wt * d.get(k, 0.0) for wt, d in pairs) for k in keys}
 
@@ -199,6 +203,7 @@ def _hold_blend(u: float, d: float, ramp: float = _HOLD_RAMP) -> float:
 
 
 def _hand(parts: dict, H: float) -> Vec:
+    """右腕先端 (手) のワールド座標を返す。"""
     return m_apply(parts["armR"], (ARM_TIP[0] * H, ARM_TIP[1] * H, ARM_TIP[2] * H))
 
 
@@ -233,6 +238,7 @@ def _poly_at(pts: list, d: float) -> tuple[Vec, Vec]:
 
 
 def _poly_len(pts: list) -> float:
+    """折れ線の全長を返す。"""
     return sum(math.sqrt(v_dot(v_sub(b, a), v_sub(b, a))) for a, b in zip(pts, pts[1:]))
 
 
@@ -287,6 +293,7 @@ class _MachineBase:
     """ClimbStateMachine / WaveStateMachine の共通部 (段階遷移と出力記録)。"""
 
     def __init__(self, H: float, hooks: Hooks | None) -> None:
+        """段階・フレーム数・カメラ状態などの共通状態を初期化する。"""
         self.H = H
         self.hooks = hooks
         self.phase = Phase.SPAWN
@@ -315,6 +322,7 @@ class _MachineBase:
             self.hooks.publish("phase_enter", phase=phase, now=now)
 
     def _emit(self, out: FrameOutput, now: float) -> FrameOutput:
+        """出力を記録し、frame を hooks へ通知して出力を返す。"""
         self._out = out
         self.frames += 1
         if self.hooks is not None:
@@ -336,6 +344,7 @@ class ClimbStateMachine(_MachineBase):
         hooks: Hooks | None = None,
         events: list | None = None,
     ) -> None:
+        """経路・スケジュール・カメラなど登攀演出に必要な状態を初期化する。"""
         super().__init__(H, hooks)
         self.track = track
         self.events = list(events or [])
@@ -402,6 +411,7 @@ class ClimbStateMachine(_MachineBase):
 
     # --- 登攀 (a1 animate_climb のループ 1 反復) ---
     def _update_climb(self, now: float) -> FrameOutput:
+        """登攀段階を 1 フレーム進めて FrameOutput を返す。"""
         track, H, sched = self.track, self.H, self.sched
         total = self._total
         if not self._started:
@@ -721,6 +731,7 @@ class ClimbStateMachine(_MachineBase):
 
     # --- 登頂 (a1 animate_summit の準備) ---
     def _begin_summit(self) -> None:
+        """登頂演出に必要な姿勢・旗・カメラ位置などを準備する。"""
         H = self.H
         pos = self.end_pos
         assert pos is not None and self.end_state is not None
@@ -771,6 +782,7 @@ class ClimbStateMachine(_MachineBase):
         )
 
     def _update_summit(self, now: float) -> FrameOutput:
+        """登頂演出を 1 フレーム進めて FrameOutput を返す。"""
         H = self.H
         if not self._summit_started:
             self._t_start = self._last = now
@@ -880,6 +892,7 @@ class WaveStateMachine(_MachineBase):
         eye: Vec,
         hooks: Hooks | None = None,
     ) -> None:
+        """手を振る位置・向き・カメラを初期化する。"""
         super().__init__(H, hooks)
         n = v_norm(normal)
         if n == ZERO:

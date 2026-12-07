@@ -32,6 +32,8 @@ def _pure_modules() -> list[str]:
 
 
 class PurityTest(unittest.TestCase):
+    """純粋モジュールが adsk を import しないことを検証する。"""
+
     def test_pure_modules_do_not_import_adsk(self) -> None:
         for name in _pure_modules():
             with self.subTest(module=name):

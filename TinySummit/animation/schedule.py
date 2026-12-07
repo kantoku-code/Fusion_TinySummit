@@ -91,15 +91,18 @@ def build_schedule(
     t = cur = 0.0
 
     def add(kind: str, dt: float, s0: float, s1: float, sec: int) -> None:
+        """区間 (種別・時刻・弧長範囲・ロープ区間番号) をスケジュールへ追加して時刻を進める。"""
         nonlocal t
         sched.append((kind, t, t + dt, s0, s1, sec))
         t += dt
 
     def walk(s0: float, s1: float) -> None:
+        """弧長 s0 から s1 まで歩く区間を追加する。"""
         if s1 - s0 > 1e-9:
             add("walk", (s1 - s0) / v, s0, s1, -1)
 
     def walk_to(s1: float) -> None:
+        """弧長 s1 まで、途中のイベントを挟みながら歩く区間を追加する。"""
         nonlocal cur
         while evs and evs[0][1] <= cur:  # snow に飲み込まれた・重複したイベントは捨てる
             evs.pop(0)

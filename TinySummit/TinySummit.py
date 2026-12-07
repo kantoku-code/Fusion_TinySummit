@@ -78,6 +78,8 @@ _app_events = _EventRegistry()
 
 
 class _CreatedHandler(adsk.core.CommandCreatedEventHandler):
+    """コマンド作成イベントのハンドラ。"""
+
     def notify(self, args: Any) -> None:
         """コマンド作成時にダイアログとセッションを構築する。"""
         try:
@@ -87,6 +89,8 @@ class _CreatedHandler(adsk.core.CommandCreatedEventHandler):
 
 
 class _CommandHandler(adsk.core.CommandEventHandler):
+    """コマンドイベントを渡されたコールバックへ中継するハンドラ。"""
+
     def __init__(self, callback: Any, session: dict | None = None) -> None:
         """コールバックと所属セッションを保持する。"""
         super().__init__()
@@ -102,6 +106,8 @@ class _CommandHandler(adsk.core.CommandEventHandler):
 
 
 class _InputChangedHandler(adsk.core.InputChangedEventHandler):
+    """入力変更イベントのハンドラ (ボディ選択の重複除去)。"""
+
     def __init__(self) -> None:
         """再入防止フラグを初期化する。"""
         super().__init__()
@@ -127,6 +133,8 @@ class _InputChangedHandler(adsk.core.InputChangedEventHandler):
 
 
 class _ValidateHandler(adsk.core.ValidateInputsEventHandler):
+    """入力検証イベントのハンドラ。"""
+
     def notify(self, args: Any) -> None:
         """ボディが 1 つ以上選ばれているときだけ OK を有効にする。"""
         try:
@@ -138,6 +146,8 @@ class _ValidateHandler(adsk.core.ValidateInputsEventHandler):
 
 
 class _PreSelectHandler(adsk.core.SelectionEventHandler):
+    """選択前イベントのハンドラ (選択可能なボディの絞り込み)。"""
+
     def notify(self, args: Any) -> None:
         """使えるソリッドボディだけを選択可能にする。"""
         try:
@@ -148,6 +158,8 @@ class _PreSelectHandler(adsk.core.SelectionEventHandler):
 
 
 class _DocumentHandler(adsk.core.DocumentEventHandler):
+    """ドキュメントイベントを渡されたコールバックへ中継するハンドラ。"""
+
     def __init__(self, callback: Any) -> None:
         """コールバックを保持する。"""
         super().__init__()
@@ -162,6 +174,8 @@ class _DocumentHandler(adsk.core.DocumentEventHandler):
 
 
 class _AppCommandHandler(adsk.core.ApplicationCommandEventHandler):
+    """アプリケーションのコマンド開始イベントのハンドラ。"""
+
     def notify(self, args: Any) -> None:
         """他コマンドの開始を実行中の登山へ伝える。"""
         try:
@@ -173,6 +187,8 @@ class _AppCommandHandler(adsk.core.ApplicationCommandEventHandler):
 
 
 class _CustomHandler(adsk.core.CustomEventHandler):
+    """カスタムイベントを渡されたコールバックへ中継するハンドラ。"""
+
     def __init__(self, callback: Any) -> None:
         """コールバックを保持する。"""
         super().__init__()

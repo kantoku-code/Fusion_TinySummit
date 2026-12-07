@@ -124,6 +124,7 @@ class FollowCamState:
     def __init__(
         self, H: float, eye: Vec, tgt: Vec, ray_hit: RayHit | None = None
     ) -> None:
+        """追従カメラの視点・注視点・平滑状態を初期化する。"""
         self.H = H
         self.orig_eye: Vec = eye
         self.eye: Vec = eye
@@ -162,6 +163,7 @@ class FollowCamState:
         sign, side = self.sign, self.side
 
         def pose(daz: float, dl: float, dk: float = 1.0) -> tuple:
+            """回り込み角・lift・距離倍率を加えたカメラ姿勢 (eye, tgt) を求める。"""
             return follow_cam_pose(
                 pos, right, sign, self.H, scale, side, nrm, c, lift + dl, tup,
                 az=daz, dist_k=dk,
@@ -205,6 +207,7 @@ class FollowCamState:
         default = (0.0, 0.0)
 
         def visible(cand: tuple[float, float]) -> bool:
+            """候補の姿勢から登山者が見えるか (遮蔽されないか) を返す。"""
             eye, tgt = pose(*cand)
             return self._first_hit(eye, tgt, tup) is None
 

@@ -14,6 +14,8 @@ from TinySummit.core.vec import v_cross, v_dot, v_len, v_sub
 
 
 class OrientTest(unittest.TestCase):
+    """orient の縮退入力でも直交正規のフレームになることを検証する。"""
+
     def test_degenerate_inputs_stay_orthonormal(self) -> None:
         st = None
         cases = (
@@ -34,6 +36,8 @@ class OrientTest(unittest.TestCase):
 
 
 class ClimbDirsTest(unittest.TestCase):
+    """climb_dirs のフレームの直交性を検証する。"""
+
     def test_frame_orthonormal(self) -> None:
         for nrm, tan in (
             ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),

@@ -6,7 +6,9 @@ from __future__ import annotations
 import sys
 import types
 import unittest
+from collections.abc import Generator, Iterable
 from dataclasses import dataclass, field
+from typing import Any
 from unittest import mock
 
 import _support
@@ -20,6 +22,8 @@ except ImportError:  # route.py 未作成時のみ使うテスト内スタブ
 
     @dataclass
     class _StubMountainMesh:
+        """core.route 未作成時に使う MountainMesh のスタブ。"""
+
         verts: list
         tris: list
         owner: list
@@ -36,29 +40,40 @@ fusion_io.fusion.TriangleMeshQualityOptions.NormalQualityTriangleMesh = 1
 
 
 class _P:
-    def __init__(self, x, y, z):
+    """x, y, z を持つ点の代役。"""
+
+    def __init__(self, x: float, y: float, z: float) -> None:
+        """座標を保持する。"""
         self.x, self.y, self.z = x, y, z
 
 
 class _Mesh:
-    def __init__(self, coords, idx):
+    """座標と index を持つ三角形メッシュの代役。"""
+
+    def __init__(self, coords: list[float], idx: list[int]) -> None:
+        """座標と index を保持する。"""
         self.nodeCoordinatesAsDouble = coords
         self.nodeIndices = idx
         self.normalVectorsAsDouble = []
 
 
 class _Calc:
+    """meshManager が返す MeshCalculator の代役。"""
+
     log: list = []
 
-    def __init__(self, ent):
+    def __init__(self, ent: _Ent) -> None:
+        """対象エンティティを保持する。"""
         self.ent = ent
         self.maxSideLength = 0.0
         self.quality = None
 
-    def setQuality(self, q):
+    def setQuality(self, q: int) -> None:
+        """品質設定を保持する。"""
         self.quality = q
 
-    def calculate(self):
+    def calculate(self) -> Any:
+        """最大辺長を記録し、失敗指定なら例外、そうでなければメッシュを返す。"""
         _Calc.log.append(self.maxSideLength)
         if self.ent.fail:
             raise RuntimeError("face failed")
@@ -66,7 +81,10 @@ class _Calc:
 
 
 class _Ent:
-    def __init__(self, mesh=None, fail=False):
+    """メッシュを返す (または失敗する) 面の代役。"""
+
+    def __init__(self, mesh: _Mesh | None = None, fail: bool = False) -> None:
+        """メッシュと失敗フラグを保持する。"""
         self.mesh = mesh
         self.fail = fail
         self.meshManager = types.SimpleNamespace(
@@ -75,6 +93,7 @@ class _Ent:
 
 
 def _tetra(dx: float) -> list[_Ent]:
+    """x 方向に dx ずらした四面体の 4 面を返す。"""
     pts = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)]
     coords = [c for p in pts for c in (p[0] + dx, p[1], p[2])]
     faces = [(0, 2, 1), (0, 1, 3), (1, 2, 3), (0, 3, 2)]
@@ -82,13 +101,26 @@ def _tetra(dx: float) -> list[_Ent]:
 
 
 class _Occ:
-    def __init__(self, path="occ", m=None):
+    """パスと変換行列を持つ Occurrence の代役。"""
+
+    def __init__(self, path: str = "occ", m: list[float] | None = None) -> None:
+        """パスと変換行列を保持する。"""
         self.fullPathName = path
         self.transform2 = types.SimpleNamespace(asArray=lambda: m or [])
 
 
 class _Body:
-    def __init__(self, name="b", dx=0.0, faces=None, native=None, occ=None):
+    """面・バウンディングボックス・assemblyContext を持つ BRepBody の代役。"""
+
+    def __init__(
+        self,
+        name: str = "b",
+        dx: float = 0.0,
+        faces: list[_Ent] | None = None,
+        native: _Body | None = None,
+        occ: _Occ | None = None,
+    ) -> None:
+        """名前・面・バウンディングボックス・参照元を設定する。"""
         self.name = name
         self.faces = _tetra(dx) if faces is None else faces
         self.boundingBox = types.SimpleNamespace(
@@ -105,7 +137,8 @@ class _Body:
         self.fail = False
 
 
-def _run(gen):
+def _run(gen: Generator[None, None, Any]) -> tuple[int, Any]:
+    """ジェネレータを最後まで進め、yield 回数と戻り値を返す。"""
     n = 0
     while True:
         try:
@@ -116,7 +149,10 @@ def _run(gen):
 
 
 class MeshJobTest(unittest.TestCase):
+    """mesh_job によるメッシュ生成と結合を検証する。"""
+
     def setUp(self) -> None:
+        """計算履歴をクリアする。"""
         _Calc.log = []
 
     def test_two_bodies_merged(self) -> None:
@@ -157,6 +193,8 @@ class MeshJobTest(unittest.TestCase):
 
 
 class FixAssemblyTest(unittest.TestCase):
+    """fix_assembly の変換適用の判定を検証する。"""
+
     def test_empty(self) -> None:
         self.assertEqual(fusion_io.fix_assembly([], _Body())[1], "empty")
 
@@ -188,12 +226,19 @@ class FixAssemblyTest(unittest.TestCase):
 
 
 class _Root:
-    def __init__(self, bodies, occ_bodies=()):
+    """bRepBodies と allOccurrences を持つ rootComponent の代役。"""
+
+    def __init__(
+        self, bodies: Iterable[_Body], occ_bodies: Iterable[_Body] = ()
+    ) -> None:
+        """直下とオカレンス内のボディを保持する。"""
         self.bRepBodies = list(bodies)
         self.allOccurrences = [types.SimpleNamespace(bRepBodies=list(occ_bodies))]
 
 
 class BodiesTest(unittest.TestCase):
+    """ボディの表示切替・復元・重複排除・利用可否を検証する。"""
+
     def test_hide_and_restore(self) -> None:
         native = _Body("native")
         sel = _Body("sel")
@@ -218,8 +263,11 @@ class BodiesTest(unittest.TestCase):
         bad.isLightBulbOn = False
 
         class _Raising:
+            """isValid の参照で例外を送出するボディの代役。"""
+
             @property
-            def isValid(self):
+            def isValid(self) -> Any:
+                """参照すると RuntimeError を送出する。"""
                 raise RuntimeError("gone")
 
         good = _Body()
@@ -252,8 +300,11 @@ class BodiesTest(unittest.TestCase):
 
 
 class UserLanguageCodeTest(unittest.TestCase):
+    """ユーザー言語コードの取得とフォールバックを検証する。"""
+
     @staticmethod
-    def _app(language):
+    def _app(language: int) -> types.SimpleNamespace:
+        """userLanguage を持つ Application の代役を返す。"""
         prefs = types.SimpleNamespace(
             generalPreferences=types.SimpleNamespace(userLanguage=language)
         )
@@ -288,7 +339,8 @@ class UserLanguageCodeTest(unittest.TestCase):
         ):
             self.assertEqual(fusion_io.user_language_code(), "en")
 
-        def boom():
+        def boom() -> None:
+            """常に RuntimeError を送出する Application.get の代役。"""
             raise RuntimeError("no app")
 
         with mock.patch.object(
