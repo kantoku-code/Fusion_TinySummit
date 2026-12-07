@@ -215,6 +215,26 @@ class PrimitivesTest(unittest.TestCase):
         self.assertFalse(other.deleted)
 
 
+class NewGroupTest(unittest.TestCase):
+    """new_group の transform 設定を検証する。"""
+
+    class _Root:
+        """customGraphicsGroups.add で _Ent を返す root の代役。"""
+
+        def __init__(self) -> None:
+            """グループ集合を用意する。"""
+            self.customGraphicsGroups = SimpleNamespace(add=_Ent)
+
+    def test_m16_sets_transform(self) -> None:
+        m = [1.0, 0, 0, 0, 0, 0, 1.0, 0, 0, -1.0, 0, 0, 0, 0, 0, 1.0]
+        g = primitives.new_group(self._Root(), m)
+        self.assertEqual(g.transform.a, m)
+
+    def test_no_m16_leaves_transform(self) -> None:
+        g = primitives.new_group(self._Root())
+        self.assertIsNone(g.transform)
+
+
 class SceneTest(unittest.TestCase):
     """Scene の各ビュー (登山者・ロープ・旗・カップ・雪・熊・花・タイトル) の適用を検証する。"""
 
@@ -478,6 +498,26 @@ class CameraRigTest(unittest.TestCase):
     def test_start_pose(self) -> None:
         rig = camera_mod.CameraRig(_App())
         self.assertEqual(rig.start_pose(), ((1.0, 2.0, 3.0), (0.0, 0.0, 0.0)))
+
+    def test_y_up_start_pose_is_internal(self) -> None:
+        rig = camera_mod.CameraRig(_App(), True)
+        self.assertEqual(rig.start_pose(), ((1.0, -3.0, 2.0), (0.0, 0.0, 0.0)))
+
+    def test_y_up_apply_writes_world(self) -> None:
+        app = _App()
+        rig = camera_mod.CameraRig(app, True)
+        rig.apply(CameraFrame(eye=(5.0, -3.0, 2.0), target=(1.0, 0.0, 4.0)))
+        cam = app.activeViewport.camera
+        self.assertEqual(cam.eye, (5.0, 2.0, 3.0))
+        self.assertEqual(cam.target, (1.0, 4.0, 0.0))
+        self.assertEqual(cam.upVector, (0.0, 1.0, 0.0))
+
+    def test_zup_apply_up_vector(self) -> None:
+        app = _App()
+        camera_mod.CameraRig(app).apply(
+            CameraFrame(eye=(5.0, 0.0, 0.0), target=(0.0, 0.0, 0.0))
+        )
+        self.assertEqual(app.activeViewport.camera.upVector, (0.0, 0.0, 1.0))
 
     def test_disable_after_three_failures_and_reset(self) -> None:
         app = _App()

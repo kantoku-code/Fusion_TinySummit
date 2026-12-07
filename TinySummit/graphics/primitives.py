@@ -13,9 +13,11 @@ from ..character.model import box
 from ..core.vec import Vec
 
 
-def new_group(root: Any) -> Any:
-    """TinySummit 用の CustomGraphicsGroup を作成する。"""
+def new_group(root: Any, m16: list | None = None) -> Any:
+    """TinySummit 用の CustomGraphicsGroup を作成する。m16 があれば group.transform に設定する。"""
     group = root.customGraphicsGroups.add()
+    if m16 is not None:
+        apply_m(group, m16)
     try:
         group.id = config.GROUP_ID
     except Exception:

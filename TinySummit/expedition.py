@@ -23,6 +23,7 @@ from .animation.state_machine import (
     WaveStateMachine,
 )
 from .config import Settings
+from .core.frame import to_internal, world_m16
 from .core.route import (
     MountainMesh,
     RoutePlan,
@@ -31,7 +32,7 @@ from .core.route import (
     wave_spot,
 )
 from .core.vec import Vec, v_add, v_scale
-from .fusion_io import hide_other_bodies, mesh_job, restore_bodies
+from .fusion_io import hide_other_bodies, is_y_up, mesh_job, restore_bodies
 from .graphics.camera import CameraRig
 from .graphics.primitives import (
     add_marker,
@@ -103,6 +104,8 @@ class Expedition:
         self.sm: ClimbStateMachine | WaveStateMachine | None = None
         self.wave = False
         self._eye: Vec = (0.0, 0.0, 0.0)
+        self.y_up = False
+        self._start_internal: Vec | None = None
         self.t_mesh = 0.0
         self.t_plan0 = 0.0
         self.t_anim0 = 0.0
@@ -250,7 +253,8 @@ class Expedition:
             clear_old_groups(self.root)
             if self.settings.hide_other_bodies:
                 self.hidden = hide_other_bodies(self.root, self.bodies)
-            self._gen = mesh_job(self.bodies, self.settings)
+            self.y_up = is_y_up(self.app)
+            self._gen = mesh_job(self.bodies, self.settings, self.y_up)
         t_end = time.perf_counter() + config.PREPARE_BUDGET_S
         while time.perf_counter() < t_end:
             try:
@@ -275,10 +279,15 @@ class Expedition:
             )
         self.mesh = mesh
         cam_eye = self.app.activeViewport.camera.eye  # 読み取りのみ
-        eye = (cam_eye.x, cam_eye.y, cam_eye.z)
+        eye = to_internal((cam_eye.x, cam_eye.y, cam_eye.z), self.y_up)
         self._eye = eye
         size_ratio = self.settings.size_ratio
-        start_point = self.start_point
+        start_point = (
+            to_internal(self.start_point, self.y_up)
+            if self.start_point is not None
+            else None
+        )
+        self._start_internal = start_point
         self.job = BackgroundJob(
             lambda tick: _plan_or_wave(mesh, eye, size_ratio, tick, start_point),
             name="TinySummitPlan",
@@ -314,7 +323,7 @@ class Expedition:
         """経路探索が上限時間を超えたとき、ジョブを中断して手を振る演出へ切り替える。"""
         if self.job is not None:
             self.job.cancel()
-        spot = wave_spot(self.mesh, self._eye, self.settings.size_ratio, self.start_point)
+        spot = wave_spot(self.mesh, self._eye, self.settings.size_ratio, self._start_internal)
         if isinstance(spot, WaveSpot):
             self._setup_wave(spot)
         else:
@@ -341,7 +350,7 @@ class Expedition:
         self.wave = True
         self.cap = config.T_SPAWN + config.T_WAVE + 8.0
         self.t_cap0 = time.perf_counter()
-        self.group = new_group(self.root)
+        self.group = new_group(self.root, world_m16(self.y_up))
         self.scene = Scene(self.group, spot.H, self.settings)
         self.sm = WaveStateMachine(spot.pos, spot.normal, spot.H, self._eye, self.hooks)
         self.t_anim0 = time.perf_counter()
@@ -383,7 +392,7 @@ class Expedition:
             + 8.0
         )
         self.t_cap0 = time.perf_counter()
-        self.group = new_group(self.root)
+        self.group = new_group(self.root, world_m16(self.y_up))
         if s.show_trail:
             lift = 0.02 * plan.H
             draw_trail(
@@ -394,7 +403,7 @@ class Expedition:
         if s.debug:
             self._draw_debug_markers(plan)
         if s.follow_camera:
-            self.rig = CameraRig(self.app)
+            self.rig = CameraRig(self.app, self.y_up)
         cam_state = None
         if self.rig is not None:
             grid = getattr(plan, "occluder", None)

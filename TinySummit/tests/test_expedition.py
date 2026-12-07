@@ -150,8 +150,9 @@ class _Rig:
 
     instances: list = []
 
-    def __init__(self, app: Any) -> None:
+    def __init__(self, app: Any, y_up: bool = False) -> None:
         """状態を初期化し、インスタンスを記録する。"""
+        self.y_up = y_up
         self.enabled = True
         self.restored = 0
         self.applied: list = []
@@ -301,6 +302,8 @@ class ExpeditionTest(unittest.TestCase):
         self.plan_result = _plan()
         self.tickers: list[_Ticker] = []
         self.hidden = ["h"]
+        self.new_group_args: list = []
+        self.mesh_y_up = None
 
         def mk_ticker(fire: Callable[[], Any], interval: float) -> _Ticker:
             """ticker を作って記録する。"""
@@ -309,9 +312,10 @@ class ExpeditionTest(unittest.TestCase):
             return t
 
         def mesh_job(
-            bodies: list[Any], settings: Any
+            bodies: list[Any], settings: Any, y_up: bool = False
         ) -> Generator[None, None, MountainMesh | None]:
             """2 回 yield してから mesh_result を返すジェネレータ。"""
+            self.mesh_y_up = y_up
             yield
             yield
             return self.mesh_result
@@ -367,7 +371,7 @@ class ExpeditionTest(unittest.TestCase):
             "place_events": mk_place,
             "WaveStateMachine": _WaveSM,
             "wave_spot": lambda *a: self.spot,
-            "new_group": lambda root: self.group,
+            "new_group": lambda root, m16=None: self.new_group_args.append(m16) or self.group,
             "clear_old_groups": lambda root: 0,
             "draw_trail": lambda *a, **k: None,
             "add_marker": lambda *a, **k: self.markers.append(a),
@@ -517,6 +521,28 @@ class ExpeditionTest(unittest.TestCase):
         self.assertEqual(exp.start_point, (1.0, 2.0, 3.0))
         self.run_until_animate(exp)
         self.assertEqual(self.plan_start, (1.0, 2.0, 3.0))
+
+    def test_zup_default_when_is_y_up_unavailable(self) -> None:
+        exp = self.make()
+        self.run_until_animate(exp)
+        self.assertFalse(exp.y_up)
+        self.assertFalse(self.mesh_y_up)
+        self.assertEqual(self.new_group_args, [None])
+        self.assertEqual(self.plan_args[1], (1.0, 2.0, 3.0))
+
+    def test_y_up_converts_start_point_and_eye(self) -> None:
+        with mock.patch.object(expedition, "is_y_up", lambda app: True):
+            exp = self.make(start_point=(1.0, 2.0, 3.0))
+            self.run_until_animate(exp)
+        self.assertTrue(exp.y_up)
+        self.assertTrue(self.mesh_y_up)
+        self.assertEqual(exp.start_point, (1.0, 2.0, 3.0))
+        self.assertEqual(self.plan_start, (1.0, -3.0, 2.0))
+        self.assertEqual(self.plan_args[1], (1.0, -3.0, 2.0))
+        self.assertEqual(exp._eye, (1.0, -3.0, 2.0))
+        self.assertEqual(exp._start_internal, (1.0, -3.0, 2.0))
+        self.assertEqual(self.new_group_args, [expedition.world_m16(True)])
+        self.assertTrue(_Rig.instances[0].y_up)
 
     def test_start_point_defaults_to_none(self) -> None:
         exp = self.make()

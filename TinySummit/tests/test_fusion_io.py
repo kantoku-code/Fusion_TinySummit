@@ -192,6 +192,48 @@ class MeshJobTest(unittest.TestCase):
         self.assertIsNone(mm)
 
 
+class MeshJobYUpTest(unittest.TestCase):
+    """mesh_job の y_up 変換を検証する。"""
+
+    def test_y_up_converts_verts(self) -> None:
+        _, base = _run(fusion_io.mesh_job([_Body()], None))
+        _, mm = _run(fusion_io.mesh_job([_Body()], None, True))
+        self.assertEqual(len(mm.verts), len(base.verts))
+        for (x, y, z), (a, b, c) in zip(base.verts, mm.verts):
+            self.assertEqual((a, b, c), (x, -z, y))
+        self.assertAlmostEqual(mm.diag, base.diag)
+
+
+class IsYUpTest(unittest.TestCase):
+    """is_y_up の判定を検証する。"""
+
+    ENUM = types.SimpleNamespace(YUpModelingOrientation=1, ZUpModelingOrientation=0)
+
+    @staticmethod
+    def _app(value: int) -> types.SimpleNamespace:
+        """defaultModelingOrientation を持つ Application の代役を返す。"""
+        prefs = types.SimpleNamespace(
+            generalPreferences=types.SimpleNamespace(defaultModelingOrientation=value)
+        )
+        return types.SimpleNamespace(preferences=prefs)
+
+    def _check(self, app: Any) -> bool:
+        """列挙体を差し替えて is_y_up を呼ぶ。"""
+        with mock.patch.object(
+            fusion_io.core, "DefaultModelingOrientations", self.ENUM, create=True
+        ):
+            return fusion_io.is_y_up(app)
+
+    def test_y_up(self) -> None:
+        self.assertTrue(self._check(self._app(1)))
+
+    def test_z_up(self) -> None:
+        self.assertFalse(self._check(self._app(0)))
+
+    def test_exception_is_false(self) -> None:
+        self.assertFalse(self._check(types.SimpleNamespace()))
+
+
 class FixAssemblyTest(unittest.TestCase):
     """fix_assembly の変換適用の判定を検証する。"""
 

@@ -16,6 +16,7 @@ from .core.mesh import (
     merge_mesh,
     orient_outward,
 )
+from .core.frame import to_internal
 from .core.route import MountainMesh
 from .core.vec import Tri, Vec, v_cross, v_dot, v_sub
 
@@ -33,6 +34,15 @@ def user_language_code() -> str:
     except Exception:
         pass
     return messages.DEFAULT_LANGUAGE
+
+
+def is_y_up(app: Any) -> bool:
+    """Fusion のモデリング方向が Y-up か判定する。取得できなければ False。"""
+    try:
+        current = app.preferences.generalPreferences.defaultModelingOrientation
+        return bool(current == core.DefaultModelingOrientations.YUpModelingOrientation)
+    except Exception:
+        return False
 
 
 def usable_body(entity: Any) -> bool:
@@ -153,7 +163,7 @@ def fix_assembly(verts: list[Vec], body: Any) -> tuple[list[Vec], str]:
 
 
 def mesh_job(
-    bodies: list, settings: Any = None
+    bodies: list, settings: Any = None, y_up: bool = False
 ) -> Generator[None, None, MountainMesh | None]:
     """複数ボディをメッシュ化して統合する。FACE_YIELD_EVERY 面ごとに制御を返す。"""
     diag = union_diag(bodies)
@@ -204,6 +214,8 @@ def mesh_job(
         edge_len *= 2.0
     if not tris:
         return None
+    if y_up:
+        verts = [to_internal(v, True) for v in verts]
     return MountainMesh(verts, tris, owner, diag, branches, names)
 
 
