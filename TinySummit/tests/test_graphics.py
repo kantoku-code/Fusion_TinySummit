@@ -520,6 +520,19 @@ class CameraRigTest(unittest.TestCase):
         rig.restore()
         self.assertIs(app.activeViewport.camera, cur)
 
+    def test_restore_targets_original_viewport(self) -> None:
+        app = _App()
+        rig = camera_mod.CameraRig(app)
+        orig = rig.orig_cam
+        first_vp = app.activeViewport
+        first_vp._cam = _Cam()
+        other_vp = _Viewport()
+        other_cam = other_vp.camera
+        app.activeViewport = other_vp
+        rig.restore()
+        self.assertIs(first_vp.camera, orig)
+        self.assertIs(other_vp.camera, other_cam)
+
 
 if __name__ == "__main__":
     unittest.main()

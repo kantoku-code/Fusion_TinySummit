@@ -61,6 +61,6 @@ class CameraRig:
             if self.orig_cam is None or not (self.app.activeDocument == self.doc):
                 return
             self.orig_cam.isSmoothTransition = False
-            self.app.activeViewport.camera = self.orig_cam
+            self.vp.camera = self.orig_cam
         except Exception:
             pass
