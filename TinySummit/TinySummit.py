@@ -275,6 +275,7 @@ def _start_expedition(bodies: list, start_point: Any = None) -> None:
         _FRAME_EVENT_ID,
         _on_expedition_end,
         start_point=start_point,
+        ignore_command=_COMMAND_ID,
     )
     _expedition = exp
     exp.start()

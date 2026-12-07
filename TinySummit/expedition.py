@@ -73,6 +73,7 @@ class Expedition:
         frame_event_id: str,
         on_end: Callable[[Expedition], None],
         start_point: Vec | None = None,
+        ignore_command: str = "",
     ) -> None:
         """アプリ・対象ボディ・設定・終了コールバックを保持し idle 状態で初期化する。"""
         self.app = app
@@ -82,6 +83,7 @@ class Expedition:
         self.frame_event_id = frame_event_id
         self.on_end = on_end
         self.start_point = start_point
+        self.ignore_command = ignore_command
         self.run_id: str = uuid.uuid4().hex
         self.hooks = Hooks(on_error=self._log_cleanup)
         self.stage = "idle"
@@ -167,6 +169,8 @@ class Expedition:
             return
         if command_id in ("SelectCommand", ""):
             return
+        if self.ignore_command and command_id == self.ignore_command:
+            return
         self.abort("command")
 
     def abort(self, reason: str) -> None:
@@ -206,6 +210,7 @@ class Expedition:
         try:
             if (
                 now - self.t_start > config.GRACE_S
+                and not self._in_own_command()
                 and self.ui.activeSelections.count > 0
             ):
                 return "selection"
@@ -224,6 +229,15 @@ class Expedition:
         except Exception:
             pass
         return None
+
+    def _in_own_command(self) -> bool:
+        """自コマンド (ignore_command) の実行中なら True を返す。取得失敗時は False。"""
+        if not self.ignore_command:
+            return False
+        try:
+            return self.ui.activeCommand == self.ignore_command
+        except Exception:
+            return False
 
     def _prepare(self) -> None:
         """時間予算の範囲でメッシュ化ジェネレータを進める。"""

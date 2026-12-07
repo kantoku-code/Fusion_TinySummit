@@ -389,7 +389,9 @@ class ExpeditionTest(unittest.TestCase):
             self.addCleanup(p.stop)
         self.addCleanup(lambda: expedition.EXTENSIONS.clear())
 
-    def make(self, start_point: Vec | None = None, **kw: Any) -> expedition.Expedition:
+    def make(
+        self, start_point: Vec | None = None, ignore_command: str = "", **kw: Any
+    ) -> expedition.Expedition:
         """設定を作って Expedition を開始して返す。"""
         settings = config.Settings(**{"debug": False, **kw})
         exp = expedition.Expedition(
@@ -399,6 +401,7 @@ class ExpeditionTest(unittest.TestCase):
             "evt",
             self.ended.append,
             start_point=start_point,
+            ignore_command=ignore_command,
         )
         exp.start()
         return exp
@@ -584,6 +587,25 @@ class ExpeditionTest(unittest.TestCase):
         exp.on_frame(exp.t_start + 1.0)
         self.assertFalse(exp.active)
         self.assertEqual(CALLS.count("sel.clear"), 1)
+
+    def test_ignore_command_does_not_abort(self) -> None:
+        exp = self.make(ignore_command="my_cmd")
+        exp.t_start = time.perf_counter() - 10.0
+        exp.on_command_starting("my_cmd")
+        self.assertTrue(exp.active)
+        exp.on_command_starting("other_cmd")
+        self.assertFalse(exp.active)
+
+    def test_selection_ignored_while_own_command_active(self) -> None:
+        exp = self.make(ignore_command="my_cmd")
+        ui = self.app.userInterface
+        ui.activeSelections.count = 1
+        ui.activeCommand = "my_cmd"
+        exp.on_frame(exp.t_start + 1.0)
+        self.assertTrue(exp.active)
+        ui.activeCommand = "SelectCommand"
+        exp.on_frame(exp.t_start + 2.0)
+        self.assertFalse(exp.active)
 
     def test_invalid_body_aborts(self) -> None:
         exp = self.make()

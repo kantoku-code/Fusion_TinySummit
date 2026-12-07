@@ -157,8 +157,10 @@ class _FakeExpedition:
         frame_event_id: str,
         on_end: Callable[[Any], None],
         start_point: Any = None,
+        ignore_command: str = "",
     ) -> None:
         """引数を保持し、インスタンスを記録する。"""
+        self.ignore_command = ignore_command
         self.start_point = start_point
         self.app = app
         self.bodies = bodies
@@ -312,6 +314,12 @@ class TinySummitLifecycleTest(unittest.TestCase):
         self.assertIsNot(definition, self.definitions.item)
         self.assertEqual(5, len(addin._handlers))
         addin.stop(None)
+
+    def test_start_expedition_passes_own_command_id(self) -> None:
+        addin.run(None)
+        addin._start_expedition([object()])
+        exp = _FakeExpedition.instances[0]
+        self.assertEqual(exp.ignore_command, addin._COMMAND_ID)
 
     def test_stop_aborts_active_expedition(self) -> None:
         addin.run(None)
