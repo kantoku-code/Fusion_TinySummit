@@ -7,7 +7,7 @@ import math
 from dataclasses import dataclass
 
 from ..config import ROPE_SPEED, T_ROPE_SETUP, T_ROPE_STOW
-from ..core.track import Track, rope_polyline
+from ..core.track import Track, is_air, rope_polyline
 from ..core.vec import Vec, smoothstep, v_add, v_scale
 
 Seg = tuple[str, float, float, float, float, int]  # (kind, t0, t1, s0, s1, sec)
@@ -19,7 +19,7 @@ def build_schedule(track_len: float, sections: list, duration: float) -> list:
     歩行速度 v は、全体の所要時間が duration になるよう解く (分母は最小 5 秒)。
     """
     n = len(sections)
-    l_rope = sum(b - a for a, b, _ in sections)
+    l_rope = sum(b - a for a, b, *_ in sections)
     l_walk = max(0.0, track_len - l_rope)
     den = max(5.0, duration - n * (T_ROPE_SETUP + T_ROPE_STOW)) if n else duration
     v = (l_walk + l_rope / ROPE_SPEED) / den
@@ -33,7 +33,7 @@ def build_schedule(track_len: float, sections: list, duration: float) -> list:
         sched.append((kind, t, t + dt, s0, s1, sec))
         t += dt
 
-    for i, (a, b, _) in enumerate(sections):
+    for i, (a, b, *_) in enumerate(sections):
         if a - cur > 1e-9:
             add("walk", (a - cur) / v, cur, a, -1)
         add("rope_setup", T_ROPE_SETUP, a, a, i)
@@ -67,6 +67,15 @@ def schedule_at(sched: list, t: float) -> tuple:
     return seg_state(sched_find(sched, t), t)
 
 
+def _air_line(track: Track, sa: float, sb: float, H: float) -> list[Vec]:
+    """経路上の弧長 sa..sb の位置 (たるみ線そのもの) を約 H/3 間隔で返す。2 点未満なら空。"""
+    d = abs(sb - sa)
+    if d < 1e-6:
+        return []
+    n = max(2, int(math.ceil(d / (H / 3.0))) + 1)
+    return [track.sample(sa + (sb - sa) * i / (n - 1))[0] for i in range(n)]
+
+
 @dataclass
 class RopeFrame:
     """1 フレームに描くロープの形状 (line は 2 点未満なら非表示、piton が None なら非表示)。"""
@@ -86,7 +95,9 @@ def rope_shape(
     H: float,
 ) -> RopeFrame:
     """a1 update_rope が描くロープ線とピトンの位置を、描画なしで返す。"""
-    s0, s1, asc = sections[sec]
+    s0, s1, asc = sections[sec][:3]
+    if is_air(sections[sec]):
+        return _air_rope_shape(track, s0, s1, kind, u, H)
     anchor, low = (s1, s0) if asc else (s0, s1)
     if kind == "rope_setup":
         e = smoothstep((u - 0.5) / 0.5)
@@ -108,3 +119,19 @@ def rope_shape(
         p_, _, n_, _ = track.sample(anchor)
         main = [v_add(p_, v_scale(n_, 0.08 * H - track.offset))]
     return RopeFrame(tail + [hand] + main, piton)
+
+
+def _air_rope_shape(
+    track: Track, s0: float, s1: float, kind: str, u: float, H: float
+) -> RopeFrame:
+    """空中区間のロープ: 経路点列そのものがたるんだロープ曲線。手の点は含めない。"""
+    piton: Vec | None = None
+    if kind == "rope_setup":
+        sa, sb = s0, s0 + (s1 - s0) * smoothstep(u)
+    elif kind == "rope":
+        pos, _, nrm, _ = track.sample(s1)
+        piton = v_add(pos, v_scale(nrm, 0.06 * H - track.offset))
+        sa, sb = s0, s1
+    else:
+        sa, sb = s0 + (s1 - s0) * smoothstep(u), s1
+    return RopeFrame(_air_line(track, sa, sb, H), piton)

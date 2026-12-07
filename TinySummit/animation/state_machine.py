@@ -11,6 +11,7 @@ from enum import Enum
 from ..character.model import ARM_TIP, part_matrices
 from ..character.poses import pose, pose_lerp
 from ..config import (
+    AIR_HANG_H,
     CAM_DIST_H,
     FPS,
     ORBIT_SEC,
@@ -21,7 +22,7 @@ from ..config import (
     UP,
 )
 from ..core.matrix import M16, m_apply, m_frame, m_mul, m_trans
-from ..core.track import Track
+from ..core.track import Track, is_air
 from ..core.vec import (
     ZERO,
     Vec,
@@ -217,22 +218,31 @@ class ClimbStateMachine:
         }.get(kind, 0.0)
         pos, tan, nrm, k = track.sample(s)
         asc = self.sections[sec][2] if sec >= 0 else True
+        air = sec >= 0 and is_air(self.sections[sec])
         up_w = v_norm(v_lerp(UP, nrm, k))
-        fwd_c, up_c = climb_dirs(nrm, tan, asc)
-        up_t = v_norm(v_lerp(up_w, up_c, c)) if c > 0.0 else up_w
-        tan_w = tan
-        if (
-            not asc and c > 0.0
-        ):  # 降り区間: 歩行側の接線を 180 度回して、登攀側へ縮退なく移行する
-            r = min(1.0, 2.0 * c)
-            sd = v_cross(up_w, tan)
-            tan_w = v_add(
-                v_scale(tan, math.cos(math.pi * r)),
-                v_scale(sd, math.sin(math.pi * r)),
-            )
-        state = orient_to(self._state, up_t, v_lerp(tan_w, fwd_c, c), dt)
-        self._state = state
-        pos = v_add(pos, v_scale(nrm, 0.18 * H * c))
+        if air:  # 空中: ロープにぶら下がり、頭は上、進行方向は接線
+            up_t = v_norm(v_lerp(up_w, UP, c))
+            if up_t == ZERO:
+                up_t = UP
+            state = orient_to(self._state, up_t, tan, dt)
+            self._state = state
+            pos = v_sub(pos, v_scale(UP, AIR_HANG_H * H * c))
+        else:
+            fwd_c, up_c = climb_dirs(nrm, tan, asc)
+            up_t = v_norm(v_lerp(up_w, up_c, c)) if c > 0.0 else up_w
+            tan_w = tan
+            if (
+                not asc and c > 0.0
+            ):  # 降り区間: 歩行側の接線を 180 度回して、登攀側へ縮退なく移行する
+                r = min(1.0, 2.0 * c)
+                sd = v_cross(up_w, tan)
+                tan_w = v_add(
+                    v_scale(tan, math.cos(math.pi * r)),
+                    v_scale(sd, math.sin(math.pi * r)),
+                )
+            state = orient_to(self._state, up_t, v_lerp(tan_w, fwd_c, c), dt)
+            self._state = state
+            pos = v_add(pos, v_scale(nrm, 0.18 * H * c))
         root = m_frame(pos, state[0], state[1], state[2])
         if self._s_prev is not None:
             stride = (0.4 if kind == "rope" else 0.6) * H

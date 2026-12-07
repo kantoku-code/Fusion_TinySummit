@@ -11,7 +11,7 @@ import _support  # noqa: F401
 from TinySummit import config
 from TinySummit.animation.camera_math import FollowCamState
 from TinySummit.animation.hooks import Hooks
-from TinySummit.animation.schedule import build_schedule
+from TinySummit.animation.schedule import build_schedule, schedule_at
 from TinySummit.animation.state_machine import (
     ClimbStateMachine,
     FrameOutput,
@@ -33,6 +33,17 @@ def _wall() -> Track:
     pts += [(2.7, 0.0, j * 0.3) for j in range(1, 14)]
     nrm = [(0.0, 0.0, 1.0)] * 10 + [(-1.0, 0.0, 0.0)] * 13
     return Track(pts, nrm, H)
+
+
+def _air() -> Track:
+    """平地 → 空中のたるみ放物線 → 低い平地 (法線は常に UP)。"""
+    pts = [(i * 0.25, 0.0, 0.0) for i in range(13)]
+    n = 12
+    for j in range(1, n):
+        f = j / n
+        pts.append((3.0 + 3.0 * f, 0.0, -0.5 * f - 1.2 * f * (1.0 - f)))
+    pts += [(6.0 + i * 0.25, 0.0, -0.5) for i in range(13)]
+    return Track(pts, [(0.0, 0.0, 1.0)] * len(pts), H)
 
 
 def _make(
@@ -136,6 +147,35 @@ class StateMachineTest(unittest.TestCase):
         self.assertTrue(saw_rope)
         self.assertEqual(sm.rope_errors, 0)
         self.assertAlmostEqual(sm.climb_time, sm.sched[-1][2], delta=2.0 / 30.0)
+
+    def test_air_section(self) -> None:
+        tr = _air()
+        sm = ClimbStateMachine(
+            tr, [(tr.s[12], tr.s[23], True, True)], [], H, None, None
+        )
+        sm.sched = build_schedule(tr.length, sm.sections, 8.0)
+        sm._total = sm.sched[-1][2]
+        rope = next(sg for sg in sm.sched if sg[0] == "rope")
+        now = BASE
+        checked = 0
+        while not sm.finished and now < BASE + 100.0:
+            o = sm.update(now)
+            tw = now - BASE - config.T_READY
+            if rope[1] + 0.3 < tw < rope[2] - 0.3 and o.phase == Phase.CLIMB:
+                self.assertIsNotNone(o.rope)
+                assert o.rope
+                self.assertGreaterEqual(len(o.rope.line), 2)
+                _, s, _ = schedule_at(sm.sched, tw)
+                p = tr.sample(s)[0]
+                self.assertAlmostEqual(p[2] - sm._pos[2], config.AIR_HANG_H * H, 6)
+                self.assertAlmostEqual(p[0], sm._pos[0], places=6)
+                m = o.parts["torso"]
+                self.assertGreater(m[10], 0.9)  # 体の up は ほぼ UP
+                checked += 1
+            now += 1.0 / 30.0
+        self.assertTrue(sm.finished)
+        self.assertEqual(sm.rope_errors, 0)
+        self.assertGreater(checked, 5)
 
     def test_rope_exception_keeps(self) -> None:
         from TinySummit.animation import state_machine as mod
