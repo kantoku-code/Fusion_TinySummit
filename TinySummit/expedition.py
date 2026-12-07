@@ -327,7 +327,9 @@ class Expedition:
             self.rig = CameraRig(self.app)
         cam_state = None
         if self.rig is not None:
-            cam_state = FollowCamState(plan.H, *self.rig.start_pose())
+            grid = getattr(plan, "occluder", None)
+            ray_hit = grid.first_hit if grid is not None else None
+            cam_state = FollowCamState(plan.H, *self.rig.start_pose(), ray_hit)
         self.scene = Scene(self.group, plan.H, s)
         self.sm = ClimbStateMachine(
             plan.track,

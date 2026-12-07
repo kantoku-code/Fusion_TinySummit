@@ -40,6 +40,9 @@ HIDE_OTHER_BODIES = True  # 実行中は他のボディを非表示にし、終�
 FOLLOW_CAMERA = True  # 登山者の側面を追うカメラ (終了時に元へ戻す)
 ORBIT_SEC = 6.0  # 登頂後にカメラが 1 周する時間
 CAM_DIST_H = 7.0  # カメラ距離 (登山者の身長 H 単位)
+CAM_CHECK_S = 0.15  # 登山者がカメラから見えるかを判定する間隔 (s)
+CAM_RETURN_S = 1.0  # 回避中、既定位置がこの時間見え続けたら戻す (s)
+CAM_MIN_DIST_H = 2.0  # 遮蔽で寄るときの最短カメラ距離 (H 単位)
 DEBUG = False  # True で統計・FPS をサマリーに追記し、start/summit マーカーを表示
 COLORS = {
     "trail": (255, 140, 0),

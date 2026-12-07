@@ -105,6 +105,68 @@ class FollowCamStateTest(unittest.TestCase):
         cam.follow((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), 1.0 / 30)
         self.assertEqual(cam.sign, -1.0)
 
+    def _run(self, cam: FollowCamState, sec: float, pos=(0.0, 0.0, 0.0)) -> CameraFrame:
+        frame = None
+        for _ in range(int(sec * 30)):
+            frame = cam.follow(pos, (1.0, 0.0, 0.0), 1.0 / 30)
+            self.assertTrue(all(math.isfinite(c) for c in frame.eye + frame.target))
+        assert frame is not None
+        return frame
+
+    def test_avoid_goes_around_occluder(self) -> None:
+        # +X 側 (既定側) と真横 (90°) を遮る壁
+        state = {"wall": True}
+
+        def ray_hit(a, b, t_min):
+            return 0.5 if state["wall"] and b[0] > a[0] - 0.5 else None
+
+        cam = FollowCamState(1.0, (10.0, 0.0, 0.0), (0.0, 0.0, 0.0), ray_hit)
+        frame = self._run(cam, 5.0)
+        self.assertEqual(cam.sign, 1.0)
+        self.assertNotEqual(cam.goal, (0.0, 0.0))
+        self.assertLess(frame.eye[0], frame.target[0] - 0.5)
+        self.assertIsNone(ray_hit(frame.target, frame.eye, 0.0))
+        # 遮蔽が消えると CAM_RETURN_S 後に既定位置へ戻る
+        state["wall"] = False
+        self._run(cam, 0.5)
+        self.assertNotEqual(cam.goal, (0.0, 0.0))
+        frame = self._run(cam, 6.0)
+        self.assertEqual(cam.goal, (0.0, 0.0))
+        goal_eye, _ = follow_cam_pose((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), 1.0, 1.0)
+        self.assertLess(v_len(v_sub(frame.eye, goal_eye)), 1e-3)
+
+    def test_avoid_raises_when_sides_blocked(self) -> None:
+        # 水平方向はすべて遮られ、上からだけ見える
+        def ray_hit(a, b, t_min):
+            return None if b[2] - a[2] > 0.5 * v_len(v_sub(b, a)) else 0.5
+
+        cam = FollowCamState(1.0, (10.0, 0.0, 0.0), (0.0, 0.0, 0.0), ray_hit)
+        frame = self._run(cam, 5.0)
+        self.assertGreater(cam.goal[1], 0.0)
+        self.assertIsNone(ray_hit(frame.target, frame.eye, 0.0))
+
+    def test_avoid_closes_in_when_all_blocked(self) -> None:
+        cam = FollowCamState(
+            1.0, (10.0, 0.0, 0.0), (0.0, 0.0, 0.0), lambda a, b, t: 0.5
+        )
+        frame = self._run(cam, 5.0)
+        self.assertAlmostEqual(cam.dist_goal, 0.425)
+        off = v_sub(frame.eye, frame.target)
+        self.assertLess(math.hypot(off[0], off[1]), 0.5 * CAM_DIST_H)
+        self.assertGreater(math.hypot(off[0], off[1]), 0.4 * CAM_DIST_H)
+
+    def test_t_min_skips_near_ground(self) -> None:
+        seen: list[float] = []
+
+        def ray_hit(a, b, t_min):
+            seen.append(t_min)
+            return None
+
+        cam = FollowCamState(2.0, (10.0, 0.0, 0.0), (0.0, 0.0, 0.0), ray_hit)
+        self._run(cam, 0.2)
+        self.assertTrue(seen)
+        self.assertTrue(all(0.0 < t < 0.5 for t in seen))
+
     def test_set_stores_pose(self) -> None:
         cam = FollowCamState(1.0, (1.0, 1.0, 1.0), (0.0, 0.0, 0.0))
         f = cam.set((5.0, 5.0, 5.0), (1.0, 2.0, 3.0))

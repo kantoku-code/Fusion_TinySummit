@@ -15,6 +15,7 @@ from TinySummit.character.model import (
     box,
     build_climber,
     part_matrices,
+    rounded_box,
 )
 from TinySummit.character.poses import pose, pose_lerp
 from TinySummit.character.props import (
@@ -54,6 +55,34 @@ class TestBox(unittest.TestCase):
             nn = v_cross(v_sub(b, a), v_sub(d, a))
             want = tuple(nm[3 * ix[t] : 3 * ix[t] + 3])
             self.assertGreater(v_dot(nn, want), 0)
+
+
+class TestRoundedBox(unittest.TestCase):
+    def test_rounded_box(self) -> None:
+        cen, size = (0.5, -1.0, 2.0), (0.4, 0.6, 1.0)
+        for e, nu, nv in ((0.5, 12, 8), (1.0, 8, 4), (0.45, 10, 6)):
+            c, nm, ix = rounded_box(*cen, *size, e, nu, nv)
+            self.assertEqual(len(c), len(nm))
+            self.assertEqual(len(ix), 3 * 2 * nu * (nv - 1))
+            self.assertTrue(0 <= min(ix) and max(ix) < len(c) // 3)
+            pts = [tuple(c[q : q + 3]) for q in range(0, len(c), 3)]
+            nrs = [tuple(nm[q : q + 3]) for q in range(0, len(nm), 3)]
+            for p, n in zip(pts, nrs):
+                for a in range(3):  # bbox 内
+                    self.assertLessEqual(abs(p[a] - cen[a]), size[a] / 2 + 1e-12)
+                self.assertAlmostEqual(v_len(n), 1.0, places=9)
+                self.assertGreater(v_dot(n, v_sub(p, cen)), 0.0)  # 外向き
+            # 極は bbox の上下端の中心
+            self.assertEqual(pts[0], (cen[0], cen[1], cen[2] - size[2] / 2))
+            self.assertEqual(pts[-1], (cen[0], cen[1], cen[2] + size[2] / 2))
+            for t in range(0, len(ix), 3):  # 巻き順が外向き
+                a_, b_, d_ = (pts[ix[t + q]] for q in range(3))
+                nn = v_cross(v_sub(b_, a_), v_sub(d_, a_))
+                mid = v_scale(
+                    (a_[0] + b_[0] + d_[0], a_[1] + b_[1] + d_[1], a_[2] + b_[2] + d_[2]),
+                    1.0 / 3.0,
+                )
+                self.assertGreater(v_dot(nn, v_sub(mid, cen)), 0.0, (e, t))
 
 
 class TestClimber(unittest.TestCase):

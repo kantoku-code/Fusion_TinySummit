@@ -18,6 +18,7 @@ from .mesh import (
     vertex_tris,
 )
 from .pathfinder import astar, connected_component, pick_starts, pick_summit
+from .raycast import TriGrid
 from .track import Track, is_air, laplacian_smooth, reproject, resample, rope_sections
 from .vec import Tri, Vec, v_dot, v_len, v_sub
 
@@ -52,6 +53,7 @@ class RoutePlan:
     H: float
     elevation: float
     stats: dict[str, object]
+    occluder: TriGrid | None = None  # カメラの遮蔽判定用
 
     def snap(self, p: Vec) -> Vec:
         """点を経路終端付近の表面へ再投影して返す。"""
@@ -173,6 +175,8 @@ def plan_route(
     steep = rope_sections(track, H) if config.ROPE_ENABLED else []
     sections = merge_air_sections(track, steep, spans, H) if spans else steep
     tick()
+    occluder = TriGrid(verts, tris, H, tick)
+    tick()
 
     zmin = min(v[2] for v in verts)
     return RoutePlan(
@@ -203,4 +207,5 @@ def plan_route(
             "air_links": len(air) // 2,
             "air_sections": sum(1 for sec in sections if is_air(sec)),
         },
+        occluder=occluder,
     )

@@ -70,6 +70,15 @@ class PlanRouteTest(unittest.TestCase):
             self.assertIn(key, plan.stats)
         p = plan.snap(plan.verts[plan.summit])
         self.assertTrue(all(math.isfinite(c) for c in p))
+        # 遮蔽判定用グリッド: 山頂を上下に貫く線分は山に当たる
+        assert plan.occluder is not None
+        sx, sy, sz = plan.verts[plan.summit]
+        self.assertIsNotNone(
+            plan.occluder.first_hit((sx, sy, sz + 10.0), (sx, sy, sz - 10.0))
+        )
+        self.assertIsNone(
+            plan.occluder.first_hit((sx, sy, sz + 10.0), (sx + 5.0, sy, sz + 20.0))
+        )
 
     def test_floating_summit_routes_within_its_component(self) -> None:
         # a1 の意味論: start は山頂の連結成分から選ぶため、浮遊ボックス内だけの経路になる
