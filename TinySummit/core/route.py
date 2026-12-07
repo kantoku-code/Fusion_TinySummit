@@ -118,6 +118,12 @@ def _search_auto(
     return None
 
 
+def _pierces(grid: TriGrid, p: Vec, q: Vec) -> bool:
+    """線分 pq が両端付近を除いてメッシュを貫くか判定する。"""
+    h = grid.first_hit(p, q, 1e-3)
+    return h is not None and h < 1.0 - 1e-3
+
+
 def plan_route(
     mesh: MountainMesh,
     eye: Vec,
@@ -141,6 +147,8 @@ def plan_route(
 
     H = mesh.diag * size_ratio
     summit = pick_summit(verts, mesh.diag)
+    occluder = TriGrid(verts, tris, H, tick)
+    tick()
     air: set = set()
     t1 = time.perf_counter()
     if start_point is None:
@@ -154,7 +162,14 @@ def plan_route(
         pts, pn = reproject(pts, path, verts, tris, vtri)
         spans: list = []
     else:
-        air = air_links(verts, normals, tris, adj, tick)
+        air = air_links(
+            verts,
+            normals,
+            tris,
+            adj,
+            tick,
+            blocked=lambda p, q: _pierces(occluder, p, q),
+        )
         start = min(
             range(len(verts)),
             key=lambda i: v_len(v_sub(verts[i], start_point)),
@@ -174,8 +189,6 @@ def plan_route(
     track = Track(pts, pn, H)
     steep = rope_sections(track, H) if config.ROPE_ENABLED else []
     sections = merge_air_sections(track, steep, spans, H) if spans else steep
-    tick()
-    occluder = TriGrid(verts, tris, H, tick)
     tick()
 
     zmin = min(v[2] for v in verts)

@@ -14,7 +14,6 @@ from TinySummit.core.air import (
     merge_air_sections,
     nearest_pair,
     sag_curve,
-    segment_hits,
     split_path,
 )
 from TinySummit.core.mesh import build_adjacency, merge_bodies, vertex_normals
@@ -55,22 +54,6 @@ class NearestPairTest(unittest.TestCase):
         self.assertIn(b, ib)
 
 
-class SegmentHitsTest(unittest.TestCase):
-    """segment_hits の線分と三角形の交差判定を検証する。"""
-
-    def test_through_and_beside(self) -> None:
-        verts, tris, _, _ = _two_boxes()
-        self.assertTrue(segment_hits((-1, 1, 1), (3, 1, 1), verts, tris, set()))
-        self.assertFalse(segment_hits((-1, 5, 1), (3, 5, 1), verts, tris, set()))
-
-    def test_skip_vertex_triangles(self) -> None:
-        verts = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
-        tris = [(0, 1, 2)]
-        p, q = (0.2, 0.2, -1.0), (0.2, 0.2, 1.0)
-        self.assertTrue(segment_hits(p, q, verts, tris, set()))
-        self.assertFalse(segment_hits(p, q, verts, tris, {0}))
-
-
 class AirLinksTest(unittest.TestCase):
     """air_links による分離成分間の空中リンク生成を検証する。"""
 
@@ -83,6 +66,41 @@ class AirLinksTest(unittest.TestCase):
         self.assertIn(b, ib)
         self.assertIn(a, adj[b])
         self.assertIn(b, adj[a])
+        self.assertEqual(len(components(adj)), 1)
+
+    def _three_boxes(self):
+        """一直線上に近接して並ぶ 3 ボックス (頂点、三角形、各 index 群) を返す。"""
+        bodies = [
+            _box(0, 0, 0, 2, 2, 2, 3),
+            _box(6, 0, 0, 8, 2, 2, 3),
+            _box(3, 4, 0, 5, 6, 2, 3),
+        ]
+        verts, tris, owner = merge_bodies(bodies, 1e-6)
+        groups = [[i for i, o in enumerate(owner) if o == k] for k in range(3)]
+        return verts, tris, groups
+
+    def test_blocked_link_skipped_when_alternative(self) -> None:
+        verts, tris, g = self._three_boxes()
+        adj = build_adjacency(len(verts), tris)
+        ga, gb = set(g[0]), set(g[1])
+
+        def blocked(p: Vec, q: Vec) -> bool:
+            ia, ib = verts.index(p), verts.index(q)
+            return (ia in ga and ib in gb) or (ia in gb and ib in ga)
+
+        air = air_links(verts, vertex_normals(verts, tris), tris, adj, None, blocked)
+        self.assertFalse(any(a in ga and b in gb for a, b in air))
+        self.assertTrue(any(a in ga and b in g[2] for a, b in air))
+        self.assertTrue(any(a in gb and b in g[2] for a, b in air))
+        self.assertEqual(len(components(adj)), 1)
+
+    def test_blocked_sole_link_kept(self) -> None:
+        verts, tris, ia, ib = _two_boxes()
+        adj = build_adjacency(len(verts), tris)
+        air = air_links(
+            verts, vertex_normals(verts, tris), tris, adj, None, lambda p, q: True
+        )
+        self.assertEqual(len(air), 2)
         self.assertEqual(len(components(adj)), 1)
 
 

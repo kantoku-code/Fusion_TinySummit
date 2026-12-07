@@ -14,7 +14,7 @@ from ..config import (
     UP,
 )
 from .track import Track, laplacian_smooth, reproject, resample
-from .vec import Tri, Vec, v_cross, v_dot, v_len, v_lerp, v_scale, v_sub
+from .vec import Tri, Vec, v_len, v_lerp, v_scale, v_sub
 
 
 def components(adj: list) -> list[list[int]]:
@@ -85,72 +85,58 @@ def nearest_pair(
     return (a1, b1, d1) if d1 <= d2 else (a2, b2, d2)
 
 
-def segment_hits(p: Vec, q: Vec, verts: list, tris: list, skip: set[int]) -> bool:
-    """線分 pq が skip の頂点を含まない三角形のいずれかと交差するか判定する。"""
-    lo = (min(p[0], q[0]), min(p[1], q[1]), min(p[2], q[2]))
-    hi = (max(p[0], q[0]), max(p[1], q[1]), max(p[2], q[2]))
-    d = v_sub(q, p)
-    for tri in tris:
-        i, j, k = tri
-        if i in skip or j in skip or k in skip:
-            continue
-        a, b, c = verts[i], verts[j], verts[k]
-        out = False
-        for ax in range(3):
-            x0, x1, x2 = a[ax], b[ax], c[ax]
-            if (x0 < lo[ax] and x1 < lo[ax] and x2 < lo[ax]) or (
-                x0 > hi[ax] and x1 > hi[ax] and x2 > hi[ax]
-            ):
-                out = True
-                break
-        if out:
-            continue
-        e1, e2 = v_sub(b, a), v_sub(c, a)
-        h = v_cross(d, e2)
-        det = v_dot(e1, h)
-        if abs(det) < 1e-14:
-            continue
-        f = 1.0 / det
-        s = v_sub(p, a)
-        u = f * v_dot(s, h)
-        if u < 0.0 or u > 1.0:
-            continue
-        qv = v_cross(s, e1)
-        w = f * v_dot(d, qv)
-        if w < 0.0 or u + w > 1.0:
-            continue
-        t = f * v_dot(e2, qv)
-        if 1e-3 < t < 1.0 - 1e-3:
-            return True
-    return False
-
-
 def air_links(
     verts: list,
     normals: list,
     tris: list,
     adj: list,
     tick: Callable[[], None] | None = None,
+    blocked: Callable[[Vec, Vec], bool] | None = None,
 ) -> set[tuple[int, int]]:
     """連結成分ごとの最近傍ペアを空中リンクとして adj へ追加し、双方向の辺集合を返す。
 
-    線分がメッシュを貫く場合も代替案が無いためそのまま採用する。
+    blocked(p, q) が True (線分がメッシュを貫く) のリンクは保留する。
+    保留リンクは、全ペア処理後に距離の短い順で、両端の成分がまだ
+    つながっていない場合だけ採用する (成分の孤立を防ぐ)。
     """
     comps = [c for c in components(adj) if len(c) >= 3]
     cands = []
     for c in comps:
         good = [i for i in c if normals[i][2] >= COS_PROHIBIT]
         cands.append(good or c)
-    links: set[tuple[int, int]] = set()
+    accepted: list[tuple[int, int, int, int]] = []
+    held: list[tuple[float, int, int, int, int]] = []
     for x in range(len(comps)):
         for y in range(x + 1, len(comps)):
             if tick is not None:
                 tick()
-            a, b, _ = nearest_pair(cands[x], cands[y], verts)
-            adj[a].append(b)
-            adj[b].append(a)
-            links.add((a, b))
-            links.add((b, a))
+            a, b, d = nearest_pair(cands[x], cands[y], verts)
+            if blocked is not None and blocked(verts[a], verts[b]):
+                held.append((d, x, y, a, b))
+            else:
+                accepted.append((x, y, a, b))
+    parent = list(range(len(comps)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for x, y, _, _ in accepted:
+        parent[find(x)] = find(y)
+    held.sort(key=lambda h: h[0])
+    for _, x, y, a, b in held:
+        rx, ry = find(x), find(y)
+        if rx != ry:
+            parent[rx] = ry
+            accepted.append((x, y, a, b))
+    links: set[tuple[int, int]] = set()
+    for _, _, a, b in accepted:
+        adj[a].append(b)
+        adj[b].append(a)
+        links.add((a, b))
+        links.add((b, a))
     return links
 
 
