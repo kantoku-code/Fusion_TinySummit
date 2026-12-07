@@ -19,7 +19,8 @@
     "failed": "An error occurred:\n{details}",
     "frame_failed_log": "TinySummit frame error:\n{details}",
     "cleanup_failed_log": "TinySummit cleanup error:\n{details}",
-    "title_font": "Arial"
+    "title_font": "Arial",
+    "title_font_mac": "Arial"
   },
   "ja": {
     "button_name": "TinySummit",
@@ -41,7 +42,8 @@
     "failed": "エラーが発生しました:\n{details}",
     "frame_failed_log": "TinySummit frame error:\n{details}",
     "cleanup_failed_log": "TinySummit cleanup error:\n{details}",
-    "title_font": "Meiryo"
+    "title_font": "Meiryo",
+    "title_font_mac": "Hiragino Sans"
   },
   "de": {
     "button_name": "TinySummit",
@@ -63,7 +65,8 @@
     "failed": "Es ist ein Fehler aufgetreten:\n{details}",
     "frame_failed_log": "TinySummit-Frame-Fehler:\n{details}",
     "cleanup_failed_log": "TinySummit-Bereinigungsfehler:\n{details}",
-    "title_font": "Arial"
+    "title_font": "Arial",
+    "title_font_mac": "Arial"
   },
   "es": {
     "button_name": "TinySummit",
@@ -85,7 +88,8 @@
     "failed": "Se produjo un error:\n{details}",
     "frame_failed_log": "Error de fotograma de TinySummit:\n{details}",
     "cleanup_failed_log": "Error de limpieza de TinySummit:\n{details}",
-    "title_font": "Arial"
+    "title_font": "Arial",
+    "title_font_mac": "Arial"
   },
   "fr": {
     "button_name": "TinySummit",
@@ -107,7 +111,8 @@
     "failed": "Une erreur s'est produite :\n{details}",
     "frame_failed_log": "Erreur d'image TinySummit :\n{details}",
     "cleanup_failed_log": "Erreur de nettoyage TinySummit :\n{details}",
-    "title_font": "Arial"
+    "title_font": "Arial",
+    "title_font_mac": "Arial"
   },
   "it": {
     "button_name": "TinySummit",
@@ -129,7 +134,8 @@
     "failed": "Si è verificato un errore:\n{details}",
     "frame_failed_log": "Errore di frame TinySummit:\n{details}",
     "cleanup_failed_log": "Errore di pulizia TinySummit:\n{details}",
-    "title_font": "Arial"
+    "title_font": "Arial",
+    "title_font_mac": "Arial"
   },
   "ko": {
     "button_name": "TinySummit",
@@ -151,7 +157,8 @@
     "failed": "오류가 발생했습니다:\n{details}",
     "frame_failed_log": "TinySummit 프레임 오류:\n{details}",
     "cleanup_failed_log": "TinySummit 정리 오류:\n{details}",
-    "title_font": "Malgun Gothic"
+    "title_font": "Malgun Gothic",
+    "title_font_mac": "Apple SD Gothic Neo"
   },
   "pl": {
     "button_name": "TinySummit",
@@ -173,7 +180,8 @@
     "failed": "Wystąpił błąd:\n{details}",
     "frame_failed_log": "Błąd klatki TinySummit:\n{details}",
     "cleanup_failed_log": "Błąd czyszczenia TinySummit:\n{details}",
-    "title_font": "Arial"
+    "title_font": "Arial",
+    "title_font_mac": "Arial"
   },
   "pt-BR": {
     "button_name": "TinySummit",
@@ -195,7 +203,8 @@
     "failed": "Ocorreu um erro:\n{details}",
     "frame_failed_log": "Erro de quadro do TinySummit:\n{details}",
     "cleanup_failed_log": "Erro de limpeza do TinySummit:\n{details}",
-    "title_font": "Arial"
+    "title_font": "Arial",
+    "title_font_mac": "Arial"
   },
   "zh-CN": {
     "button_name": "TinySummit",
@@ -217,7 +226,8 @@
     "failed": "发生错误:\n{details}",
     "frame_failed_log": "TinySummit 帧错误:\n{details}",
     "cleanup_failed_log": "TinySummit 清理错误:\n{details}",
-    "title_font": "Microsoft YaHei"
+    "title_font": "Microsoft YaHei",
+    "title_font_mac": "PingFang SC"
   },
   "zh-TW": {
     "button_name": "TinySummit",
@@ -239,7 +249,8 @@
     "failed": "發生錯誤:\n{details}",
     "frame_failed_log": "TinySummit 影格錯誤:\n{details}",
     "cleanup_failed_log": "TinySummit 清理錯誤:\n{details}",
-    "title_font": "Microsoft JhengHei"
+    "title_font": "Microsoft JhengHei",
+    "title_font_mac": "PingFang TC"
   },
   "tr": {
     "button_name": "TinySummit",
@@ -261,7 +272,8 @@
     "failed": "Bir hata oluştu:\n{details}",
     "frame_failed_log": "TinySummit kare hatası:\n{details}",
     "cleanup_failed_log": "TinySummit temizleme hatası:\n{details}",
-    "title_font": "Arial"
+    "title_font": "Arial",
+    "title_font_mac": "Arial"
   },
   "cs": {
     "button_name": "TinySummit",
@@ -283,7 +295,8 @@
     "failed": "Došlo k chybě:\n{details}",
     "frame_failed_log": "Chyba snímku TinySummit:\n{details}",
     "cleanup_failed_log": "Chyba úklidu TinySummit:\n{details}",
-    "title_font": "Arial"
+    "title_font": "Arial",
+    "title_font_mac": "Arial"
   },
   "hu": {
     "button_name": "TinySummit",
@@ -305,7 +318,8 @@
     "failed": "Hiba történt:\n{details}",
     "frame_failed_log": "TinySummit képkockahiba:\n{details}",
     "cleanup_failed_log": "TinySummit takarítási hiba:\n{details}",
-    "title_font": "Arial"
+    "title_font": "Arial",
+    "title_font_mac": "Arial"
   },
   "ru": {
     "button_name": "TinySummit",
@@ -327,6 +341,7 @@
     "failed": "Произошла ошибка:\n{details}",
     "frame_failed_log": "Ошибка кадра TinySummit:\n{details}",
     "cleanup_failed_log": "Ошибка очистки TinySummit:\n{details}",
-    "title_font": "Arial"
+    "title_font": "Arial",
+    "title_font_mac": "Arial"
   }
 }

@@ -110,6 +110,13 @@ class MessagesTest(unittest.TestCase):
         self.assertEqual(MESSAGES["zh-TW"]["title_font"], "Microsoft JhengHei")
         self.assertEqual(MESSAGES["de"]["title_font"], "Arial")
 
+    def test_title_font_mac(self) -> None:
+        self.assertEqual(MESSAGES["ja"]["title_font_mac"], "Hiragino Sans")
+        self.assertEqual(MESSAGES["ko"]["title_font_mac"], "Apple SD Gothic Neo")
+        self.assertEqual(MESSAGES["zh-CN"]["title_font_mac"], "PingFang SC")
+        self.assertEqual(MESSAGES["zh-TW"]["title_font_mac"], "PingFang TC")
+        self.assertEqual(MESSAGES["de"]["title_font_mac"], "Arial")
+
     def test_tr_without_values_is_raw(self) -> None:
         messages.set_language("en")
         self.assertEqual(tr("mountain_multi"), MESSAGES["en"]["mountain_multi"])

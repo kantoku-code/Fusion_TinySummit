@@ -416,6 +416,37 @@ class SceneTest(unittest.TestCase):
         self.assertTrue(ent.isVisible)
         self.assertEqual(len(g.texts), 1)
 
+    def test_title_view_font_mac(self) -> None:
+        g = _Group()
+        v = scene.TitleView(g, 1.0)
+        v.text = "x"
+        orig = scene.sys.platform
+        scene.sys.platform = "darwin"
+        try:
+            v.apply((0.0, 0.0, 0.0))
+        finally:
+            scene.sys.platform = orig
+        self.assertEqual(g.texts[0].args[1], messages.tr("title_font_mac"))
+
+    def test_title_view_font_fallback(self) -> None:
+        g = _Group()
+        orig_add = g.addText
+        calls: list[str] = []
+
+        def add_text(*a: Any) -> Any:
+            calls.append(a[1])
+            if len(calls) == 1:
+                raise RuntimeError("no font")
+            return orig_add(*a)
+
+        g.addText = add_text  # type: ignore[method-assign]
+        v = scene.TitleView(g, 1.0)
+        v.text = "x"
+        v.apply((0.0, 0.0, 0.0))
+        self.assertFalse(v.failed)
+        self.assertEqual(calls, [messages.tr("title_font"), "Arial"])
+        self.assertEqual(g.texts[0].args[1], "Arial")
+
     def test_title_view_failure_removes_text(self) -> None:
         g = _Group()
         v = scene.TitleView(g, 1.0)

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING, Any
 
 import adsk.core as core
@@ -311,6 +312,11 @@ def title_origin(center: Vec, w: float, h: float, eye: Vec, target: Vec) -> Vec 
     return v_add(center, v_add(v_scale(r, -0.5 * w), v_scale(u, 0.5 * h)))
 
 
+def _title_font() -> str:
+    """実行 OS に合う登頂記念テキストのフォント名 (Mac は title_font_mac)。"""
+    return tr("title_font_mac" if sys.platform == "darwin" else "title_font")
+
+
 class TitleView:
     """登頂記念テキスト (CustomGraphicsText、画面向きのビルボード)。
 
@@ -331,9 +337,15 @@ class TitleView:
     def _create(self) -> None:
         """テキストエンティティを作成してビルボード化する。"""
         size = TITLE_SIZE_H * self.H
-        self.ent = self.group.addText(
-            self.text, tr("title_font"), size, core.Matrix3D.create()
-        )
+        try:
+            self.ent = self.group.addText(
+                self.text, _title_font(), size, core.Matrix3D.create()
+            )
+        except Exception:
+            # フォントが無い環境では Arial で 1 回だけ再試行する
+            self.ent = self.group.addText(
+                self.text, "Arial", size, core.Matrix3D.create()
+            )
         self.visible = True
         self.ent.color = fusion.CustomGraphicsSolidColorEffect.create(
             core.Color.create(*COLORS["title"], 255)
