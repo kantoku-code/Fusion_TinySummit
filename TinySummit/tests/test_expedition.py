@@ -13,7 +13,7 @@ import _support
 _support.install_fake_adsk()
 
 from TinySummit import config, expedition  # noqa: E402
-from TinySummit.core.route import MountainMesh  # noqa: E402
+from TinySummit.core.route import MountainMesh, WaveSpot  # noqa: E402
 from TinySummit.messages import tr  # noqa: E402
 
 CALLS: list[str] = []
@@ -160,6 +160,25 @@ class _SM:
         return SimpleNamespace(camera=None)
 
 
+class _WaveSM:
+    """3 フレーム目で完了する WaveStateMachine の代役。"""
+
+    instances: list = []
+
+    def __init__(self, pos, normal, H, eye, hooks=None) -> None:
+        self.args = (pos, normal, H, eye)
+        self.finished = False
+        self.frames = 0
+        self.camera_enabled = False
+        _WaveSM.instances.append(self)
+
+    def update(self, now: float):
+        self.frames += 1
+        if self.frames >= 3:
+            self.finished = True
+        return SimpleNamespace(camera=None)
+
+
 def _plan() -> SimpleNamespace:
     return SimpleNamespace(
         track=SimpleNamespace(length=5.0),
@@ -194,6 +213,10 @@ class ExpeditionTest(unittest.TestCase):
     def setUp(self) -> None:
         CALLS.clear()
         _Rig.instances.clear()
+        _WaveSM.instances.clear()
+        self.schedule_args: tuple = ()
+        self.coffee = 1.25
+        self.spot = WaveSpot((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 1.0)
         self.app = _App()
         self.bodies = [_Entity("Rock")]
         self.ended: list = []
@@ -219,6 +242,10 @@ class ExpeditionTest(unittest.TestCase):
                 raise self.plan_result
             return self.plan_result
 
+        def mk_schedule(*a):
+            self.schedule_args = a
+            return [("walk", 0.0, 1.0, 0.0, 1.0, -1)]
+
         self.group = _Group()
         patches = {
             "FrameTicker": mk_ticker,
@@ -229,7 +256,10 @@ class ExpeditionTest(unittest.TestCase):
             "CameraRig": _Rig,
             "ClimbStateMachine": _SM,
             "FollowCamState": lambda *a: object(),
-            "build_schedule": lambda *a: [("walk", 0.0, 1.0, 0.0, 1.0, -1)],
+            "build_schedule": mk_schedule,
+            "find_coffee_spot": lambda track, sections, H: self.coffee,
+            "WaveStateMachine": _WaveSM,
+            "wave_spot": lambda *a: self.spot,
             "new_group": lambda root: self.group,
             "clear_old_groups": lambda root: 0,
             "draw_trail": lambda *a, **k: None,
@@ -416,6 +446,7 @@ class ExpeditionTest(unittest.TestCase):
 
     def test_no_route(self) -> None:
         self.plan_result = None
+        self.spot = None
         exp = self.make()
         for i in range(4):
             exp.on_frame(exp.t_start + 1.0 + i)
@@ -423,6 +454,86 @@ class ExpeditionTest(unittest.TestCase):
         self.assertLess(CALLS.index("ticker.stop"), CALLS.index("messageBox"))
         self.assertIn("restore:['h']", CALLS)
         self.assertEqual(len(self.ended), 1)
+
+    def test_wave_when_no_route(self) -> None:
+        self.plan_result = None
+        exp = self.make(follow_camera=True)
+        self.run_until_animate(exp)
+        self.assertTrue(exp.wave)
+        self.assertIsInstance(exp.sm, _WaveSM)
+        self.assertEqual(exp.sm.args[3], (1.0, 2.0, 3.0))
+        self.assertIsNone(exp.rig)
+        self.assertEqual(_Rig.instances, [])
+        self.assertAlmostEqual(exp.cap, config.T_SPAWN + config.T_WAVE + 8.0)
+        for i in range(10):
+            exp.on_frame(exp.t_start + 2.0 + i)
+        self.assertEqual(exp.stage, "closed")
+        self.assertEqual(self.box_texts(), [tr("no_route")])
+        self.assertIn("group.deleteMe", CALLS)
+        self.assertLess(CALLS.index("messageBox"), CALLS.index("group.deleteMe"))
+        self.assertIn("restore:['h']", CALLS)
+        self.assertGreaterEqual(len(exp.scene.applied), 1)
+        self.assertEqual(len(self.ended), 1)
+        exp.on_frame(exp.t_start + 100.0)
+        self.assertEqual(len(self.box_texts()), 1)
+        self.assertEqual(CALLS.count("group.deleteMe"), 1)
+        self.assertEqual(len(self.ended), 1)
+
+    def test_wave_timeout_aborts_silently(self) -> None:
+        self.plan_result = None
+        exp = self.make()
+        self.run_until_animate(exp)
+        self.assertTrue(exp.wave)
+        exp.on_frame(exp.t_cap0 + exp.cap + 1.0)
+        self.assertEqual(exp.stage, "closed")
+        self.assertIn("group.deleteMe", CALLS)
+        self.assertEqual(self.box_texts(), [])
+        self.assertEqual(len(self.ended), 1)
+
+    def test_no_route_none_creates_no_group(self) -> None:
+        self.plan_result = None
+        self.spot = None
+        exp = self.make()
+        for i in range(4):
+            exp.on_frame(exp.t_start + 1.0 + i)
+        self.assertEqual(self.box_texts(), [tr("no_route")])
+        self.assertFalse(exp.wave)
+        self.assertIsNone(exp.group)
+        self.assertNotIn("group.deleteMe", CALLS)
+
+    def test_cap_formula_and_coffee_passed(self) -> None:
+        exp = self.make()
+        self.run_until_animate(exp)
+        self.assertEqual(self.schedule_args[3], 1.25)
+        sm_mod = expedition.SUMMIT_SHOW
+        expected = (
+            1.0
+            + config.T_SPAWN
+            + config.T_READY
+            + config.T_ARRIVAL
+            + max(sm_mod, 2.0 * config.ORBIT_SEC)
+            + 8.0
+        )
+        self.assertAlmostEqual(exp.cap, expected)
+
+    def test_plan_or_wave_function(self) -> None:
+        mesh = _mesh()
+        with mock.patch.object(expedition, "plan_route", return_value="PLAN"):
+            self.assertEqual(
+                expedition._plan_or_wave(mesh, (0, 0, 0), 1.0, lambda: None, None),
+                "PLAN",
+            )
+        ticks: list[int] = []
+        with (
+            mock.patch.object(expedition, "plan_route", return_value=None),
+            mock.patch.object(expedition, "wave_spot", return_value="SPOT") as ws,
+        ):
+            r = expedition._plan_or_wave(
+                mesh, (0, 0, 0), 0.5, lambda: ticks.append(1), (1, 1, 1)
+            )
+        self.assertEqual(r, "SPOT")
+        self.assertEqual(ticks, [1])
+        ws.assert_called_once_with(mesh, (0, 0, 0), 0.5, (1, 1, 1))
 
     def test_mesh_failed(self) -> None:
         self.mesh_result = None

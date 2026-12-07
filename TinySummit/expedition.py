@@ -14,10 +14,20 @@ import adsk.fusion as fusion
 from . import config
 from .animation.camera_math import FollowCamState
 from .animation.hooks import Hooks
-from .animation.schedule import build_schedule
-from .animation.state_machine import ClimbStateMachine
+from .animation.schedule import build_schedule, find_coffee_spot
+from .animation.state_machine import (
+    SUMMIT_SHOW,
+    ClimbStateMachine,
+    WaveStateMachine,
+)
 from .config import Settings
-from .core.route import MountainMesh, RoutePlan, plan_route
+from .core.route import (
+    MountainMesh,
+    RoutePlan,
+    WaveSpot,
+    plan_route,
+    wave_spot,
+)
 from .core.vec import Vec, v_add, v_scale
 from .fusion_io import hide_other_bodies, mesh_job, restore_bodies
 from .graphics.camera import CameraRig
@@ -33,6 +43,21 @@ from .runtime import BackgroundJob, FrameTicker
 
 # 拡張点: セットアップ完了時に Expedition を渡して呼ばれる関数のリスト。
 EXTENSIONS: list[Callable[[Expedition], None]] = []
+
+
+def _plan_or_wave(
+    mesh: MountainMesh,
+    eye: Vec,
+    size_ratio: float,
+    tick: Callable[[], None],
+    start_point: Vec | None,
+) -> RoutePlan | WaveSpot | None:
+    """経路を探し、無ければ手を振る地点を返す (バックグラウンドスレッドで動く)。"""
+    plan = plan_route(mesh, eye, size_ratio, tick, start_point)
+    if plan is not None:
+        return plan
+    tick()
+    return wave_spot(mesh, eye, size_ratio, start_point)
 
 
 class Expedition:
@@ -70,7 +95,9 @@ class Expedition:
         self.plan: RoutePlan | None = None
         self.rig: CameraRig | None = None
         self.scene: Scene | None = None
-        self.sm: ClimbStateMachine | None = None
+        self.sm: ClimbStateMachine | WaveStateMachine | None = None
+        self.wave = False
+        self._eye: Vec = (0.0, 0.0, 0.0)
         self.t_mesh = 0.0
         self.t_anim0 = 0.0
         self._gen: Any = None
@@ -223,10 +250,11 @@ class Expedition:
         self.mesh = mesh
         cam_eye = self.app.activeViewport.camera.eye  # 読み取りのみ
         eye = (cam_eye.x, cam_eye.y, cam_eye.z)
+        self._eye = eye
         size_ratio = self.settings.size_ratio
         start_point = self.start_point
         self.job = BackgroundJob(
-            lambda tick: plan_route(mesh, eye, size_ratio, tick, start_point),
+            lambda tick: _plan_or_wave(mesh, eye, size_ratio, tick, start_point),
             name="TinySummitPlan",
         )
         self.stage = "plan"
@@ -242,6 +270,8 @@ class Expedition:
             self._message(tr("failed", details=job.error))
         elif job.cancelled:
             self._close("cancelled")
+        elif isinstance(job.result, WaveSpot):
+            self._setup_wave(job.result)
         elif job.result is None:
             self._stop_ticker()
             self._message(tr("no_route"))
@@ -249,15 +279,32 @@ class Expedition:
         else:
             self._setup(job.result)
 
+    def _setup_wave(self, spot: WaveSpot) -> None:
+        """経路が無いとき、手を振るだけのアニメーション段階へ入る (カメラは触らない)。"""
+        self.wave = True
+        self.cap = config.T_SPAWN + config.T_WAVE + 8.0
+        self.t_cap0 = time.perf_counter()
+        self.group = new_group(self.root)
+        self.scene = Scene(self.group, spot.H, self.settings)
+        self.sm = WaveStateMachine(spot.pos, spot.normal, spot.H, self._eye, self.hooks)
+        self.t_anim0 = time.perf_counter()
+        self.stage = "animate"
+
     def _setup(self, plan: RoutePlan) -> None:
         """描画物・カメラ・状態機械を作ってアニメーション段階へ入る。"""
         s = self.settings
         self.plan = plan
-        schedule = build_schedule(plan.track.length, plan.sections, s.duration)
+        coffee_s = find_coffee_spot(plan.track, plan.sections, plan.H)
+        schedule = build_schedule(plan.track.length, plan.sections, s.duration, coffee_s)
         sched_total = schedule[-1][2] if schedule else 0.0
         # 周回は最大 2 周分
         self.cap = (
-            sched_total + config.T_READY + 0.5 + max(3.0, 2.0 * config.ORBIT_SEC) + 8.0
+            sched_total
+            + config.T_SPAWN
+            + config.T_READY
+            + config.T_ARRIVAL
+            + max(SUMMIT_SHOW, 2.0 * config.ORBIT_SEC)
+            + 8.0
         )
         self.t_cap0 = time.perf_counter()
         self.group = new_group(self.root)
@@ -327,7 +374,10 @@ class Expedition:
             self.app.activeViewport.refresh()
         except Exception:
             pass
-        self._message(self._summary_text())
+        if self.wave:
+            self._message(tr("no_route"))
+        else:
+            self._message(self._summary_text())
         self._close("done")
 
     def _summary_text(self) -> str:
