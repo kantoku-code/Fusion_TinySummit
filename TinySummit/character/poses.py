@@ -13,6 +13,7 @@ def pose(mode: str, t: float, phase: float, k: float) -> dict:
 
     draw_flag モードでは phase は歩行位相ではなく進行度 u (0..1) として使う。
     wave モードは追加キー shR_side (右腕の横振り) を含む。
+    surprise は両腕を上げて驚く姿勢、run は walk より振りの大きい走り。
     """
     a = {"hipL": 0.0, "hipR": 0.0, "shL": 0.0, "shR": 0.0, "neck": 0.0}
     if mode == "walk":
@@ -72,6 +73,12 @@ def pose(mode: str, t: float, phase: float, k: float) -> dict:
             neck=0.15,
             shR_side=0.15 + 0.35 * math.sin(2.0 * math.pi * 2.0 * t),
         )
+    elif mode == "surprise":
+        w = 0.1 * math.sin(20.0 * t)
+        a.update(shL=2.5 + w, shR=2.5 - w, neck=0.4, hipL=0.2, hipR=0.2)
+    elif mode == "run":
+        s = math.sin(phase)
+        a.update(hipL=0.8 * s, hipR=-0.8 * s, shL=-0.8 * s, shR=0.8 * s, neck=0.1)
     return a
 
 

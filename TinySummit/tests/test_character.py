@@ -21,11 +21,15 @@ from TinySummit.character.props import (
     FLAG_NORMALS,
     FLAG_NX,
     FLAG_NY,
+    bear,
     cloth_coords,
     cloth_indices,
     cloth_normal_indices,
     coffee_cup,
     flag_pole,
+    flower,
+    snow_coords,
+    snow_mesh,
 )
 from TinySummit.core.matrix import (
     m_apply,
@@ -176,7 +180,9 @@ class TestExtendedPoseAndMatrices(unittest.TestCase):
         H, bob = 2.0, 0.05
         for name, joint, _, _ in CLIMBER:
             px, py, pz = JOINTS[joint]
-            m = m_mul(m_mul(root, m_trans((0.0, 0.0, bob))), m_trans((px * H, py * H, pz * H)))
+            m = m_mul(
+                m_mul(root, m_trans((0.0, 0.0, bob))), m_trans((px * H, py * H, pz * H))
+            )
             th = ang.get(joint, 0.0)
             if th:
                 m = m_mul(m, m_rot_x(th))
@@ -242,6 +248,61 @@ class TestExtendedPoseAndMatrices(unittest.TestCase):
         self.assertEqual(len(idx), 24 * 3)
         self.assertTrue(0 <= min(idx) and max(idx) < len(c) // 3)
         self.assertAlmostEqual(min(c[2::3]), 0.0, places=9)
+
+    def test_surprise_run(self) -> None:
+        for mode in ("surprise", "run"):
+            a = pose(mode, 0.3, 1.0, 0.0)
+            for k in ("hipL", "hipR", "shL", "shR", "neck"):
+                self.assertIn(k, a, mode)
+        s = pose("surprise", 0.0, 0.0, 0.0)
+        self.assertAlmostEqual(s["shL"], 2.5)
+        self.assertAlmostEqual(s["neck"], 0.4)
+        r0 = pose("run", 0.0, 0.0, 0.0)
+        r1 = pose("run", 0.0, math.pi / 2, 0.0)
+        self.assertAlmostEqual(r0["hipL"], 0.0)
+        self.assertAlmostEqual(r1["hipL"], 0.8)
+        self.assertAlmostEqual(r1["hipR"], -0.8)
+        self.assertAlmostEqual(r1["shL"], -0.8)
+        self.assertAlmostEqual(r1["shR"], 0.8)
+
+
+def _check_mesh(tc: unittest.TestCase, c: list, n: list, idx: list) -> None:
+    tc.assertEqual(len(n), len(c))
+    tc.assertEqual(len(idx) % 3, 0)
+    tc.assertTrue(0 <= min(idx) and max(idx) < len(c) // 3)
+
+
+class TestProps(unittest.TestCase):
+    def test_bear(self) -> None:
+        c, n, idx = bear(2.0)
+        _check_mesh(self, c, n, idx)
+        self.assertAlmostEqual(min(c[2::3]), 0.0, places=9)
+        ext = max(c[1::3]) - min(c[1::3])
+        self.assertAlmostEqual(ext / 2.0, 1.1, delta=0.15)
+
+    def test_flower(self) -> None:
+        fl = flower(2.0)
+        self.assertEqual({k for k, *_ in fl}, {"stem", "petal", "flower_center"})
+        zs = []
+        for _k, c, n, idx in fl:
+            _check_mesh(self, c, n, idx)
+            zs += c[2::3]
+        self.assertAlmostEqual(min(zs), 0.0, places=9)
+        self.assertAlmostEqual(max(zs) / 2.0, 0.35, delta=0.05)
+
+    def test_snow_mesh(self) -> None:
+        pts = [(0.0, 0.0, 0.0), (1.0, 2.0, 3.0), (-1.0, 0.5, 2.0)]
+        c, n, idx = snow_mesh(pts, 0.2)
+        self.assertEqual((len(c), len(n), len(idx)), (18 * 3, 18 * 3, 24 * 3))
+        _check_mesh(self, c, n, idx)
+        for q in range(0, len(n), 3):
+            self.assertAlmostEqual(v_len(tuple(n[q : q + 3])), 1.0, places=9)
+        self.assertEqual(snow_coords(pts, 0.2), c)
+        for t in range(0, len(idx), 3):
+            a, b, d = (tuple(c[3 * idx[t + q] : 3 * idx[t + q] + 3]) for q in range(3))
+            nn = v_cross(v_sub(b, a), v_sub(d, a))
+            want = tuple(n[3 * idx[t] : 3 * idx[t] + 3])
+            self.assertGreater(v_dot(nn, want), 0)
 
 
 if __name__ == "__main__":
