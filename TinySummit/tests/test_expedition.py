@@ -730,6 +730,26 @@ class ExpeditionTest(unittest.TestCase):
         self.assertIn("restore:['h']", CALLS)
         self.assertFalse(exp.active)
 
+    def _mesh_with_tris(self, n: int) -> MountainMesh:
+        """三角形が n 個の MountainMesh を返す。"""
+        return MountainMesh(
+            verts=[(0.0, 0.0, 0.0)], tris=[(0, 0, 0)] * n, owner=[0], diag=1.0
+        )
+
+    def test_on_mesh_logs_when_over_max_tris(self) -> None:
+        exp = self.make()
+        with mock.patch.object(config, "MAX_TRIS", 2):
+            exp._on_mesh(self._mesh_with_tris(3))
+        self.assertEqual(self.app.logs, [tr("too_many_tris_log", n_tris=3, max_tris=2)])
+        self.assertEqual(exp.stage, "plan")
+
+    def test_on_mesh_no_log_within_max_tris(self) -> None:
+        exp = self.make()
+        with mock.patch.object(config, "MAX_TRIS", 2):
+            exp._on_mesh(self._mesh_with_tris(2))
+        self.assertEqual(self.app.logs, [])
+        self.assertEqual(exp.stage, "plan")
+
     def test_plan_error(self) -> None:
         self.plan_result = RuntimeError("boom")
         exp = self.make()

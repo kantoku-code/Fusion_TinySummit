@@ -265,6 +265,12 @@ class Expedition:
             self._message(tr("mesh_failed"))
             self._close("mesh_failed")
             return
+        n_tris = len(mesh.tris)
+        if n_tris > config.MAX_TRIS:
+            # 粗くし直しても上限を超えた場合は、ログだけ出して続行する
+            self._log_cleanup_text(
+                tr("too_many_tris_log", n_tris=n_tris, max_tris=config.MAX_TRIS)
+            )
         self.mesh = mesh
         cam_eye = self.app.activeViewport.camera.eye  # 読み取りのみ
         eye = (cam_eye.x, cam_eye.y, cam_eye.z)

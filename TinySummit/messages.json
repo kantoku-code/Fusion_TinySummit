@@ -19,6 +19,7 @@
     "failed": "An error occurred:\n{details}",
     "frame_failed_log": "TinySummit frame error:\n{details}",
     "cleanup_failed_log": "TinySummit cleanup error:\n{details}",
+    "too_many_tris_log": "TinySummit: triangle count {n_tris} exceeds the mesh limit of {max_tris}. Route search may take a while.",
     "title_font": "Arial",
     "title_font_mac": "Arial"
   },
@@ -42,6 +43,7 @@
     "failed": "エラーが発生しました:\n{details}",
     "frame_failed_log": "TinySummit frame error:\n{details}",
     "cleanup_failed_log": "TinySummit cleanup error:\n{details}",
+    "too_many_tris_log": "TinySummit: 三角形数 {n_tris} がメッシュの上限 {max_tris} を超えています。経路探索に時間がかかることがあります",
     "title_font": "Meiryo",
     "title_font_mac": "Hiragino Sans"
   },
@@ -65,6 +67,7 @@
     "failed": "Es ist ein Fehler aufgetreten:\n{details}",
     "frame_failed_log": "TinySummit-Frame-Fehler:\n{details}",
     "cleanup_failed_log": "TinySummit-Bereinigungsfehler:\n{details}",
+    "too_many_tris_log": "TinySummit: Die Dreieckszahl {n_tris} überschreitet das Netzlimit von {max_tris}. Die Routensuche kann länger dauern.",
     "title_font": "Arial",
     "title_font_mac": "Arial"
   },
@@ -88,6 +91,7 @@
     "failed": "Se produjo un error:\n{details}",
     "frame_failed_log": "Error de fotograma de TinySummit:\n{details}",
     "cleanup_failed_log": "Error de limpieza de TinySummit:\n{details}",
+    "too_many_tris_log": "TinySummit: el número de triángulos {n_tris} supera el límite de malla de {max_tris}. La búsqueda de ruta puede tardar.",
     "title_font": "Arial",
     "title_font_mac": "Arial"
   },
@@ -111,6 +115,7 @@
     "failed": "Une erreur s'est produite :\n{details}",
     "frame_failed_log": "Erreur d'image TinySummit :\n{details}",
     "cleanup_failed_log": "Erreur de nettoyage TinySummit :\n{details}",
+    "too_many_tris_log": "TinySummit : le nombre de triangles {n_tris} dépasse la limite du maillage de {max_tris}. La recherche d'itinéraire peut prendre du temps.",
     "title_font": "Arial",
     "title_font_mac": "Arial"
   },
@@ -134,6 +139,7 @@
     "failed": "Si è verificato un errore:\n{details}",
     "frame_failed_log": "Errore di frame TinySummit:\n{details}",
     "cleanup_failed_log": "Errore di pulizia TinySummit:\n{details}",
+    "too_many_tris_log": "TinySummit: il numero di triangoli {n_tris} supera il limite della mesh di {max_tris}. La ricerca del percorso potrebbe richiedere tempo.",
     "title_font": "Arial",
     "title_font_mac": "Arial"
   },
@@ -157,6 +163,7 @@
     "failed": "오류가 발생했습니다:\n{details}",
     "frame_failed_log": "TinySummit 프레임 오류:\n{details}",
     "cleanup_failed_log": "TinySummit 정리 오류:\n{details}",
+    "too_many_tris_log": "TinySummit: 삼각형 수 {n_tris}이(가) 메시 상한 {max_tris}을(를) 초과했습니다. 경로 탐색에 시간이 걸릴 수 있습니다",
     "title_font": "Malgun Gothic",
     "title_font_mac": "Apple SD Gothic Neo"
   },
@@ -180,6 +187,7 @@
     "failed": "Wystąpił błąd:\n{details}",
     "frame_failed_log": "Błąd klatki TinySummit:\n{details}",
     "cleanup_failed_log": "Błąd czyszczenia TinySummit:\n{details}",
+    "too_many_tris_log": "TinySummit: liczba trójkątów {n_tris} przekracza limit siatki wynoszący {max_tris}. Wyszukiwanie trasy może potrwać dłużej.",
     "title_font": "Arial",
     "title_font_mac": "Arial"
   },
@@ -203,6 +211,7 @@
     "failed": "Ocorreu um erro:\n{details}",
     "frame_failed_log": "Erro de quadro do TinySummit:\n{details}",
     "cleanup_failed_log": "Erro de limpeza do TinySummit:\n{details}",
+    "too_many_tris_log": "TinySummit: o número de triângulos {n_tris} excede o limite da malha de {max_tris}. A busca de rota pode demorar.",
     "title_font": "Arial",
     "title_font_mac": "Arial"
   },
@@ -226,6 +235,7 @@
     "failed": "发生错误:\n{details}",
     "frame_failed_log": "TinySummit 帧错误:\n{details}",
     "cleanup_failed_log": "TinySummit 清理错误:\n{details}",
+    "too_many_tris_log": "TinySummit: 三角形数 {n_tris} 超过了网格上限 {max_tris}。路径搜索可能需要较长时间",
     "title_font": "Microsoft YaHei",
     "title_font_mac": "PingFang SC"
   },
@@ -249,6 +259,7 @@
     "failed": "發生錯誤:\n{details}",
     "frame_failed_log": "TinySummit 影格錯誤:\n{details}",
     "cleanup_failed_log": "TinySummit 清理錯誤:\n{details}",
+    "too_many_tris_log": "TinySummit: 三角形數 {n_tris} 超過網格上限 {max_tris}。路徑搜尋可能需要較長時間",
     "title_font": "Microsoft JhengHei",
     "title_font_mac": "PingFang TC"
   },
@@ -272,6 +283,7 @@
     "failed": "Bir hata oluştu:\n{details}",
     "frame_failed_log": "TinySummit kare hatası:\n{details}",
     "cleanup_failed_log": "TinySummit temizleme hatası:\n{details}",
+    "too_many_tris_log": "TinySummit: üçgen sayısı {n_tris}, ağ sınırı {max_tris} değerini aşıyor. Rota araması uzun sürebilir.",
     "title_font": "Arial",
     "title_font_mac": "Arial"
   },
@@ -295,6 +307,7 @@
     "failed": "Došlo k chybě:\n{details}",
     "frame_failed_log": "Chyba snímku TinySummit:\n{details}",
     "cleanup_failed_log": "Chyba úklidu TinySummit:\n{details}",
+    "too_many_tris_log": "TinySummit: počet trojúhelníků {n_tris} překračuje limit sítě {max_tris}. Hledání trasy může chvíli trvat.",
     "title_font": "Arial",
     "title_font_mac": "Arial"
   },
@@ -318,6 +331,7 @@
     "failed": "Hiba történt:\n{details}",
     "frame_failed_log": "TinySummit képkockahiba:\n{details}",
     "cleanup_failed_log": "TinySummit takarítási hiba:\n{details}",
+    "too_many_tris_log": "TinySummit: a háromszögek száma ({n_tris}) meghaladja a háló {max_tris} értékű korlátját. Az útvonalkeresés hosszabb ideig tarthat.",
     "title_font": "Arial",
     "title_font_mac": "Arial"
   },
@@ -341,6 +355,7 @@
     "failed": "Произошла ошибка:\n{details}",
     "frame_failed_log": "Ошибка кадра TinySummit:\n{details}",
     "cleanup_failed_log": "Ошибка очистки TinySummit:\n{details}",
+    "too_many_tris_log": "TinySummit: число треугольников {n_tris} превышает предел сетки {max_tris}. Поиск маршрута может занять много времени.",
     "title_font": "Arial",
     "title_font_mac": "Arial"
   }
