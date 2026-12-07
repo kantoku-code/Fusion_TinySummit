@@ -8,9 +8,9 @@ The climber walks across your model, uses a rope on steep slopes, and plants a f
 
 **Your model is never modified.** The climber, flag, and other elements are temporary custom graphics that disappear when the climb ends.
 
-![A climber and flag at the summit of a model](docs/en/images/05-summit.png)
+![A time-compressed view of the climber walking, using a rope, and reaching the summit](docs/en/images/climbing-demo.gif)
 
-*The climber walks over the selected model and plants a flag at its highest point.*
+*A time-compressed view of the climber walking, using a rope, and reaching the summit.*
 
 ---
 
@@ -52,6 +52,8 @@ After starting Fusion, run **TinySummit** from **Utilities → Add-Ins**. To uni
    ![The climber walking on the model](docs/en/images/03-climbing.png)
 
 4. At the summit, the climber plants a flag and celebrates while the camera circles the peak. The elevation, climbing distance, and elapsed time are then displayed.
+
+   ![A climber and flag at the summit of a model](docs/en/images/05-summit.png)
 
 ### Along the way
 
