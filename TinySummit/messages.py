@@ -16,11 +16,13 @@ MESSAGES: dict[str, dict[str, str]] = {
         "mesh_failed": "このボディをメッシュ化できませんでした。",
         "no_route": "今回はここでひと休み。\n\nどんな冒険にも、それぞれの道があります。",
         "summary": (
-            "登頂成功！\n{name} 山\nまたひとつ、小さな冒険を達成しました。\n\n"
+            "登頂成功！\n{name}\nまたひとつ、小さな冒険を達成しました。\n\n"
             "標高: {elevation:.1f} mm\n登山距離: {distance:.1f} mm\n登山時間: {seconds:.1f} 秒\n\n"
             "すべてのモデルは山である。"
         ),
-        "mountain_multi": "{name} ほか {others} 座",
+        "mountain": "{name} 山",
+        "mountain_multi": "{name} 山 ほか {others} つ",
+        "summit_title": "登頂成功！",
         "summary_debug": (
             "\n\n[DEBUG]\n頂点数: {n_verts}\n三角形数: {n_tris}\n"
             "辺長 最大 / 平均: {max_e:.2f} / {mean_e:.2f} mm\n"

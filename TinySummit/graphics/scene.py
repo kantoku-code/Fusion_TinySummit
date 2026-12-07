@@ -1,5 +1,5 @@
 # Fusion360API Python module
-"""登山家・ロープ・旗の CustomGraphics ビューと Scene を提供する。"""
+"""登山家・ロープ・旗・登頂記念テキストの CustomGraphics ビューと Scene を提供する。"""
 
 from __future__ import annotations
 
@@ -21,9 +21,9 @@ from ..character.props import (
     snow_coords,
     snow_mesh,
 )
-from ..config import COLORS
-from ..core.matrix import M16
-from ..core.vec import Vec
+from ..config import COLORS, TITLE_FONT, TITLE_SIZE_H, UP
+from ..core.matrix import M16, m_trans
+from ..core.vec import ZERO, Vec, v_add, v_cross, v_norm, v_scale, v_sub
 from .primitives import add_part, apply_m, effect
 
 if TYPE_CHECKING:
@@ -288,6 +288,90 @@ class FlowerView:
             apply_m(mesh, m)
 
 
+def title_origin(center: Vec, w: float, h: float, eye: Vec, target: Vec) -> Vec | None:
+    """画面に平行なテキストの中心を center に置くときの左上の位置。視線が鉛直なら None。"""
+    d = v_norm(v_sub(target, eye))
+    r = v_norm(v_cross(d, UP))
+    if r == ZERO:
+        return None
+    u = v_cross(r, d)
+    return v_add(center, v_add(v_scale(r, -0.5 * w), v_scale(u, 0.5 * h)))
+
+
+class TitleView:
+    """登頂記念テキスト (CustomGraphicsText、画面向きのビルボード)。
+
+    API に中央揃えが無いので、カメラの向きから左上の位置を求めて中心を合わせる。
+    カメラの指示が無いフレームは直前のずれ (無ければ 0 = 左上を中心に置く) を使う。
+    作成に失敗したら以後は何もしない。
+    """
+
+    def __init__(self, group, H: float) -> None:
+        self.group, self.H = group, H
+        self.text = ""
+        self.ent = None
+        self.visible = False
+        self.failed = False
+        self.offset: Vec = (0.0, 0.0, 0.0)
+
+    def _create(self) -> None:
+        size = TITLE_SIZE_H * self.H
+        self.ent = self.group.addText(
+            self.text, TITLE_FONT, size, core.Matrix3D.create()
+        )
+        self.visible = True
+        self.ent.color = fusion.CustomGraphicsSolidColorEffect.create(
+            core.Color.create(*COLORS["title"], 255)
+        )
+        self.ent.billBoarding = fusion.CustomGraphicsBillBoard.create(None)
+
+    def _size(self) -> tuple[float, float]:
+        """テキストの幅・高さ。取れなければ文字数から見積もる。"""
+        size = TITLE_SIZE_H * self.H
+        try:
+            w, h = float(self.ent.width), float(self.ent.height)
+        except Exception:
+            w = h = 0.0
+        if w <= 0.0:
+            w = len(self.text) * size
+        if h <= 0.0:
+            h = size
+        return w, h
+
+    def apply(self, center: Vec | None, camera=None) -> None:
+        """center があれば表示して配置、None なら非表示にする。"""
+        if self.failed or not self.text:
+            return
+        if center is None:
+            if self.ent is not None and self.visible:
+                try:
+                    self.ent.isVisible = False
+                except Exception:
+                    pass
+                self.visible = False
+            return
+        try:
+            if self.ent is None:
+                self._create()
+            elif not self.visible:
+                self.ent.isVisible = True
+                self.visible = True
+            if camera is not None:
+                w, h = self._size()
+                o = title_origin(center, w, h, camera.eye, camera.target)
+                if o is not None:
+                    self.offset = v_sub(o, center)
+            apply_m(self.ent, m_trans(v_add(center, self.offset)))
+        except Exception:  # 中途半端な表示を残さないよう消す
+            self.failed = True
+            if self.ent is not None:
+                try:
+                    self.ent.deleteMe()
+                except Exception:
+                    pass
+                self.ent = None
+
+
 class Scene:
     """FrameOutput をグラフィックスへ反映する。"""
 
@@ -300,6 +384,11 @@ class Scene:
         self.snow = SnowView(group, H)
         self.bear = BearView(group, H)
         self.flower = FlowerView(group, H)
+        self.title = TitleView(group, H)
+
+    def set_title(self, text: str) -> None:
+        """登頂記念テキストの文字列を設定する (表示は FrameOutput.title が来てから)。"""
+        self.title.text = text
 
     @property
     def rope_fallbacks(self) -> int:
@@ -330,6 +419,7 @@ class Scene:
         self.snow.apply(getattr(out, "snow", None))
         self.bear.apply(getattr(out, "bear", None))
         self.flower.apply(getattr(out, "flower", None))
+        self.title.apply(getattr(out, "title", None), out.camera)
 
     def clear(self) -> None:
         """ロープを消す (グループ自体の削除は呼び出し側)。"""

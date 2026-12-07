@@ -624,6 +624,23 @@ class MotionTest(unittest.TestCase):
         self.assertIsNone(o.snow)
         self.assertIsNone(o.bear)
         self.assertIsNone(o.flower)
+        self.assertIsNone(o.title)
+
+    def test_title_after_plant(self) -> None:
+        sm = _make(_flat())
+        titles = []
+        for _, o in _run(sm):
+            if o.phase in (Phase.SPAWN, Phase.READY, Phase.CLIMB, Phase.ARRIVAL):
+                self.assertIsNone(o.title)
+            if o.phase in (Phase.CELEBRATE, Phase.IDLE, Phase.DONE):
+                self.assertIsNotNone(o.title)
+                titles.append(o.title)
+        self.assertTrue(titles)
+        self.assertTrue(all(t == titles[0] for t in titles))
+        assert sm.end_pos is not None
+        self.assertAlmostEqual(
+            titles[0][2], sm.end_pos[2] + config.TITLE_HEIGHT_H * H, places=6
+        )
 
 
 T_BEAR = config.T_BEAR_SURPRISE + config.T_BEAR_FLEE + 1.5
@@ -677,6 +694,34 @@ class EventMotionTest(unittest.TestCase):
                 self.assertEqual(len(o.snow), config.SNOW_COUNT)
             elif o.phase == Phase.CLIMB and (tw < 1.9 or tw > 4.1):
                 self.assertIsNone(o.snow)
+
+    def test_snow_on_rope(self) -> None:
+        tr = _wall()
+        secs = rope_sections(tr, H)
+        a, b = secs[0][:2]
+        s = a + 0.3 * (b - a)
+        sched = build_schedule(tr.length, secs, 6.0, events=[("snow", s)])
+        kinds = [g[0] for g in sched]
+        self.assertIn("rope_snow", kinds)
+        g = sched[kinds.index("rope_snow")]
+        evs = place_events(tr, sched, H, None)
+        self.assertEqual([(e.kind, e.t0, e.t1) for e in evs], [("snow", g[1], g[2])])
+        sm = ClimbStateMachine(tr, secs, sched, H, None, None, None, events=evs)
+        saw = 0
+        for now, o in _run(sm):
+            tw = now - BASE - self.T0
+            if o.phase != Phase.CLIMB:
+                continue
+            if g[1] + 0.05 <= tw < g[2] - 0.05:
+                saw += 1
+                self.assertEqual(o.motion, Motion.ROPE)
+                self.assertIsNotNone(o.rope)
+                self.assertIsInstance(o.snow, list)
+                self.assertEqual(len(o.snow), config.SNOW_COUNT)
+            elif tw < g[1] - 0.1 or tw > g[2] + 0.1:
+                self.assertIsNone(o.snow)
+        self.assertGreater(saw, 0)
+        self.assertEqual(sm.rope_errors, 0)
 
     def test_bear(self) -> None:
         sm, evs = _event_sm(("bear", 2, 2 + T_BEAR, 2.0, 2.0, -1))

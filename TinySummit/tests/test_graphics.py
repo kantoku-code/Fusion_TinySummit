@@ -44,6 +44,7 @@ class _Group:
         self.id = gid
         self.meshes: list[_Ent] = []
         self.lines: list[_Ent] = []
+        self.texts: list[_Ent] = []
         self.deleted = False
         self.fail_coords = False
 
@@ -55,6 +56,13 @@ class _Group:
     def addLines(self, *a) -> _Ent:
         e = _Ent()
         self.lines.append(e)
+        return e
+
+    def addText(self, *a) -> _Ent:
+        e = _Ent()
+        e.args = a
+        e.width, e.height = 4.0, 1.0
+        self.texts.append(e)
         return e
 
     def deleteMe(self) -> None:
@@ -120,6 +128,7 @@ _NAMES = {
         "CustomGraphicsCoordinates",
         "CustomGraphicsSolidColorEffect",
         "CustomGraphicsBasicMaterialColorEffect",
+        "CustomGraphicsBillBoard",
     ),
 }
 _patched: list = []
@@ -322,6 +331,70 @@ class SceneTest(unittest.TestCase):
         self.assertEqual(len(g.meshes), n0 + 1)
         s.apply(_out(cup=None))
         self.assertFalse(s.cup.mesh.isVisible)
+
+    def test_title_origin_centers_on_screen(self) -> None:
+        # +y 方向を見るカメラ: 画面右 = +x、画面上 = +z
+        o = scene.title_origin(
+            (0.0, 0.0, 0.0), 4.0, 1.0, (0.0, -10.0, 0.0), (0.0, 0.0, 0.0)
+        )
+        assert o is not None
+        for got, want in zip(o, (-2.0, 0.0, 0.5)):
+            self.assertAlmostEqual(got, want)
+        # 真上から見下ろすと右方向が決まらない
+        self.assertIsNone(
+            scene.title_origin(
+                (0.0, 0.0, 0.0), 4.0, 1.0, (0.0, 0.0, 10.0), (0.0, 0.0, 0.0)
+            )
+        )
+
+    def test_title_view(self) -> None:
+        g = _Group()
+        v = scene.TitleView(g, 1.0)
+        v.apply((0.0, 0.0, 0.0))  # 文字列が無ければ作らない
+        self.assertEqual(g.texts, [])
+        v.text = "登頂成功！ Rock 山"
+        v.apply(None)
+        self.assertEqual(g.texts, [])
+        cam = CameraFrame(eye=(0.0, -10.0, 0.0), target=(0.0, 0.0, 0.0))
+        v.apply((1.0, 0.0, 2.0), cam)
+        self.assertEqual(len(g.texts), 1)
+        ent = g.texts[0]
+        self.assertEqual(ent.args[:3], (v.text, config.TITLE_FONT, config.TITLE_SIZE_H))
+        self.assertIsNotNone(ent.billBoarding)
+        self.assertIsNotNone(ent.color)
+        self.assertEqual(ent.transform.a[3], -1.0)  # 中心 x=1 から幅 4 の半分だけ左
+        self.assertEqual(ent.transform.a[11], 2.5)
+        v.apply((1.0, 0.0, 2.0))  # カメラ無しは直前のずれを使う
+        self.assertEqual(ent.transform.a[3], -1.0)
+        v.apply(None)
+        self.assertFalse(ent.isVisible)
+        v.apply((1.0, 0.0, 2.0))
+        self.assertTrue(ent.isVisible)
+        self.assertEqual(len(g.texts), 1)
+
+    def test_title_view_failure_removes_text(self) -> None:
+        g = _Group()
+        v = scene.TitleView(g, 1.0)
+        v.text = "x"
+        orig = scene.apply_m
+        scene.apply_m = lambda *a: (_ for _ in ()).throw(RuntimeError("boom"))
+        try:
+            v.apply((0.0, 0.0, 0.0))
+        finally:
+            scene.apply_m = orig
+        self.assertTrue(v.failed)
+        self.assertTrue(g.texts[0].deleted)
+        v.apply((0.0, 0.0, 0.0))  # 以後は何もしない
+        self.assertEqual(len(g.texts), 1)
+
+    def test_scene_title(self) -> None:
+        g = _Group()
+        s = scene.Scene(g, 1.0, config.DEFAULT_SETTINGS)
+        s.set_title("t")
+        s.apply(_out())
+        self.assertEqual(g.texts, [])
+        s.apply(_out(title=(0.0, 0.0, 1.0)))
+        self.assertEqual(len(g.texts), 1)
 
 
 class CameraRigTest(unittest.TestCase):

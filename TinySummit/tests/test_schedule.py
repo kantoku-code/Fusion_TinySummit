@@ -10,6 +10,7 @@ import _support  # noqa: F401
 from TinySummit.animation import schedule
 from TinySummit.config import (
     BEAR_FLEE_SPEED,
+    ROPE_SPEED,
     T_BEAR_FLEE,
     T_BEAR_SURPRISE,
     T_COFFEE,
@@ -114,6 +115,46 @@ class ScheduleTest(unittest.TestCase):
         extra = (6.0 - s) / v * (1.0 / SNOW_SPEED - 1.0)
         self.assertAlmostEqual(sc[-1][2], base[-1][2] + extra, places=9)
 
+    def test_snow_splits_rope(self) -> None:
+        ss = [(2.0, 8.0, True)]
+        base = schedule.build_schedule(10.0, ss, 30.0)
+        sc = schedule.build_schedule(10.0, ss, 30.0, events=[("snow", 3.0)])
+        self.assertEqual(
+            [g[0] for g in sc],
+            [
+                "walk",
+                "rope_setup",
+                "rope",
+                "rope_snow",
+                "rope",
+                "rope_stow",
+                "coffee",
+                "walk",
+            ],
+        )
+        vr = schedule.move_speed(10.0, ss, 30.0) * ROPE_SPEED
+        g = sc[3]
+        self.assertAlmostEqual(g[2] - g[1], T_SNOW)
+        self.assertEqual((g[3], g[5]), (3.0, 0))
+        self.assertAlmostEqual(g[4], 3.0 + T_SNOW * SNOW_SPEED * vr)
+        self.assertEqual((sc[2][3], sc[2][4], sc[4][4]), (2.0, 3.0, 8.0))
+        self.assertTrue(all(x[5] == 0 for x in sc[2:5]))
+        self.assertAlmostEqual(
+            sc[-1][2], base[-1][2] + T_SNOW * (1.0 - SNOW_SPEED), places=9
+        )
+        for q in range(len(sc) - 1):
+            self.assertAlmostEqual(sc[q][2], sc[q + 1][1], places=9)
+
+    def test_rope_snow_clipped_at_section_end(self) -> None:
+        ss = [(2.0, 5.0, True)]
+        sc = schedule.build_schedule(10.0, ss, 30.0, events=[("snow", 4.9)])
+        kinds = [g[0] for g in sc]
+        self.assertIn("rope_snow", kinds)
+        g = sc[kinds.index("rope_snow")]
+        self.assertAlmostEqual(g[4], 5.0)
+        self.assertLess(g[2] - g[1], T_SNOW)
+        self.assertEqual(kinds[kinds.index("rope_snow") + 1], "rope_stow")
+
     def test_bear_and_flower_fixed_duration(self) -> None:
         base = schedule.build_schedule(10.0, [], 20.0)
         for kind, dt in (
@@ -147,6 +188,8 @@ class ScheduleTest(unittest.TestCase):
         base = schedule.build_schedule(10.0, ss, 30.0)
         for s in (3.0, 2.0, 5.0, 0.0, 10.0, -1.0, 11.0):
             for k in ("snow", "bear", "flower", "unknown"):
+                if (k, s) == ("snow", 3.0):  # ロープ区間内部の雪は有効 (rope_snow)
+                    continue
                 got = schedule.build_schedule(10.0, ss, 30.0, events=[(k, s)])
                 self.assertEqual(got, base, (k, s))
 

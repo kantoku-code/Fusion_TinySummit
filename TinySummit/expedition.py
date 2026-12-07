@@ -346,6 +346,7 @@ class Expedition:
             ray_hit = grid.first_hit if grid is not None else None
             cam_state = FollowCamState(plan.H, *self.rig.start_pose(), ray_hit)
         self.scene = Scene(self.group, plan.H, s)
+        self.scene.set_title(tr("summit_title"))
         self.sm = ClimbStateMachine(
             plan.track,
             plan.sections,
@@ -404,19 +405,22 @@ class Expedition:
             self._message(self._summary_text())
         self._close("done")
 
+    def _mountain_name(self) -> str:
+        """山の名前 (「A 山」、複数ボディなら「A 山 ほか n つ」)。"""
+        names = [b.name for b in self.bodies]
+        return (
+            tr("mountain", name=names[0])
+            if len(names) == 1
+            else tr("mountain_multi", name=names[0], others=len(names) - 1)
+        )
+
     def _summary_text(self) -> str:
         """登頂サマリーの文字列を組み立てる。"""
         plan, sm, scene = self.plan, self.sm, self.scene
         assert plan is not None and sm is not None and scene is not None
-        names = [b.name for b in self.bodies]
-        name = (
-            names[0]
-            if len(names) == 1
-            else tr("mountain_multi", name=names[0], others=len(names) - 1)
-        )
         text = tr(
             "summary",
-            name=name,
+            name=self._mountain_name(),
             elevation=plan.elevation * 10,
             distance=plan.track.length * 10,
             seconds=sm.climb_time,

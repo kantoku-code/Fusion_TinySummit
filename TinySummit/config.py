@@ -6,6 +6,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+DEBUG = False  # True で統計・FPS をサマリーに追記し、start/summit マーカーを表示
 UP = (0.0, 0.0, 1.0)
 DURATION = (
     30.0  # 移動 (歩行 + ロープ登攀) の標準時間の上限 (s)。固定動作の時間は別に上乗せ
@@ -43,7 +44,6 @@ CAM_DIST_H = 7.0  # カメラ距離 (登山者の身長 H 単位)
 CAM_CHECK_S = 0.15  # 登山者がカメラから見えるかを判定する間隔 (s)
 CAM_RETURN_S = 1.0  # 回避中、既定位置がこの時間見え続けたら戻す (s)
 CAM_MIN_DIST_H = 2.0  # 遮蔽で寄るときの最短カメラ距離 (H 単位)
-DEBUG = False  # True で統計・FPS をサマリーに追記し、start/summit マーカーを表示
 COLORS = {
     "trail": (255, 140, 0),
     "start": (40, 200, 70),
@@ -65,7 +65,11 @@ COLORS = {
     "stem": (60, 150, 60),
     "petal": (240, 110, 170),
     "flower_center": (255, 210, 40),
+    "title": (210, 40, 40),
 }
+TITLE_FONT = "Meiryo"  # 登頂記念テキストのフォント
+TITLE_SIZE_H = 0.4  # 登頂記念テキストの文字サイズ (H 単位)
+TITLE_HEIGHT_H = 2.0  # 登頂記念テキストの中心の高さ (足元から、H 単位)
 
 # --- 以下は a1 のリテラルを定数化したもの ---
 T_ARRIVAL = 0.5  # a1 L1526 animate_summit: t_arr
@@ -78,8 +82,8 @@ T_REST = 2.0  # ロープ登攀後の一休み (疲れている)
 T_COFFEE = 3.0  # コーヒー休憩
 T_WAVE = 2.5  # 経路が無いときに手を振る時間
 EVENT_PROB = 0.3  # 各イベント (雪・熊・花) を独立に起こす確率
-T_SNOW = 2.0  # 雪が降る時間 (歩きながら)
-SNOW_SPEED = 0.5  # 雪の間の歩行速度比
+T_SNOW = 5.0  # 雪が降る時間 (歩行中またはロープ登攀中)
+SNOW_SPEED = 0.5  # 雪の間の移動速度比 (歩行・ロープ登攀とも)
 SNOW_COUNT = 70  # 雪片の数
 T_BEAR_SURPRISE = 0.8  # 熊に驚く時間
 T_BEAR_FLEE = 2.0  # 熊から逃げる時間

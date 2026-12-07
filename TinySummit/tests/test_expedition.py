@@ -137,6 +137,10 @@ class _Scene:
 
     def __init__(self, group, H, settings) -> None:
         self.applied: list = []
+        self.title = ""
+
+    def set_title(self, text: str) -> None:
+        self.title = text
 
     def apply(self, out) -> None:
         self.applied.append(out)
@@ -348,7 +352,13 @@ class ExpeditionTest(unittest.TestCase):
         text = self.box_texts()[0]
         self.assertEqual(
             text,
-            tr("summary", name="Rock", elevation=30.0, distance=50.0, seconds=4.2),
+            tr(
+                "summary",
+                name=tr("mountain", name="Rock"),
+                elevation=30.0,
+                distance=50.0,
+                seconds=4.2,
+            ),
         )
         self.assertEqual(self.app.userInterface.boxes[0][1], tr("message_title"))
         stop_i = CALLS.index("ticker.stop")
@@ -371,6 +381,8 @@ class ExpeditionTest(unittest.TestCase):
         self.assertIn("旗の再フィット: 2", text)
         self.assertIn("ロープ区間数: 2", text)
         self.assertIn("ロープ長: 15.0 mm", text)
+        self.assertIn("A 山 ほか 2 つ", text)
+        self.assertEqual(exp.scene.title, tr("summit_title"))
 
     def test_events_passed_to_state_machine(self) -> None:
         exp = self.make()

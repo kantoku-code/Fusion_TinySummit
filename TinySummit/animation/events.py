@@ -12,6 +12,7 @@ from ..config import (
     BEAR_FLEE_SPEED,
     EVENT_GAP_H,
     EVENT_PROB,
+    ROPE_SPEED,
     SCRAMBLE_DEG,
     SNOW_COUNT,
     SNOW_SPEED,
@@ -67,23 +68,37 @@ def pick_events(
     force: bool,
     prob: float = EVENT_PROB,
 ) -> list[tuple[str, float]]:
-    """起こすイベントを選び [(kind, s)] を s の昇順で返す。置けない種類は捨てる。"""
+    """起こすイベントを選び [(kind, s)] を s の昇順で返す。置けない種類は捨てる。
+
+    snow は歩行範囲に加えてロープ区間の内部 (ロープ登攀中) にも置ける。
+    """
     kinds = [k for k in EVENT_KINDS if force or rng.random() < prob]
     rng.shuffle(kinds)
     ranges = free_ranges(track, sections, H)
     gap = EVENT_GAP_H * H
     span_snow = T_SNOW * SNOW_SPEED * v
+    span_rope = span_snow * ROPE_SPEED
     taken: list[tuple[float, float]] = []  # 配置済みの占有区間
     out: list[tuple[str, float]] = []
     for kind in kinds:
-        span = span_snow if kind == "snow" else 0.0
-        cands = [(a, b - span) for a, b in ranges if b - a >= span]
+        # (lo, hi, span): 開始弧長 s の範囲と占有長
+        if kind == "snow":
+            cands = [
+                (a, b - span_snow, span_snow) for a, b in ranges if b - a >= span_snow
+            ]
+            cands += [
+                (a + 1e-6, b - span_rope, span_rope)
+                for a, b, *_ in sections
+                if b - a >= span_rope + 2e-6
+            ]
+        else:
+            cands = [(a, b, 0.0) for a, b in ranges]
         if not cands:
             continue
         for need_gentle in (True, False) if kind != "snow" else (False,):
             found: float | None = None
             for _ in range(_TRIES):
-                lo, hi = rng.choice(cands)
+                lo, hi, span = rng.choice(cands)
                 s = rng.uniform(lo, hi)
                 if any(s < e1 + gap and s + span > e0 - gap for e0, e1 in taken):
                     continue
@@ -92,7 +107,7 @@ def pick_events(
                 found = s
                 break
             if found is not None:
-                taken.append((found, found + span))
+                taken.append((found, found + span))  # span は最後に選んだ候補のもの
                 out.append((kind, found))
                 break
     return sorted(out, key=lambda e: e[1])
@@ -184,10 +199,15 @@ def _flee_path(
 def place_events(
     track: Track, schedule: list, H: float, hit: Hit | None = None, v: float = 1.0
 ) -> list[EventGeom]:
-    """スケジュール中の snow / bear / flower セグメントごとに EventGeom を作る。"""
+    """スケジュール中の snow / rope_snow / bear / flower セグメントごとに EventGeom を作る。
+
+    rope_snow (ロープ登攀中の雪) も kind "snow" の EventGeom にする。
+    """
     out: list[EventGeom] = []
     L = track.length
     for kind, t0, t1, s0, *_ in schedule:
+        if kind == "rope_snow":
+            kind = "snow"
         if kind not in EVENT_KINDS:
             continue
         ev = EventGeom(kind, t0, t1, s0)

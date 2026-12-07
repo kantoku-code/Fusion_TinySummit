@@ -29,6 +29,7 @@ from ..config import (
     T_READY,
     T_SPAWN,
     T_WAVE,
+    TITLE_HEIGHT_H,
     UP,
 )
 from ..core.matrix import M16, m_apply, m_frame, m_mul, m_rot_x, m_scale, m_trans
@@ -265,6 +266,7 @@ class FrameOutput:
     snow: 雪片の位置リスト (None は非表示)。
     bear: 熊の行列 (None は非表示)。
     flower: 花の行列 (None は触れない = 描画済みの花はそのまま残る)。
+    title: 登頂記念テキストの中心位置 (None は非表示)。
     """
 
     phase: Phase
@@ -278,6 +280,7 @@ class FrameOutput:
     snow: list[Vec] | None = None
     bear: M16 | None = None
     flower: M16 | None = None
+    title: Vec | None = None
 
 
 class _MachineBase:
@@ -412,6 +415,7 @@ class ClimbStateMachine(_MachineBase):
         done = t >= t_walk0 and tw >= total
         sec, seg_d = -1, 0.0
         ev = None
+        snowing = False
         if t < T_SPAWN:
             kind, s, u = "spawn", 0.0, 0.0
         elif t < t_walk0:
@@ -426,6 +430,9 @@ class ClimbStateMachine(_MachineBase):
                 kind, s, u = seg_state(seg, tw)
                 sec = seg[5]
                 seg_d = seg[2] - seg[1]
+                snowing = kind in ("snow", "rope_snow")
+                if kind == "rope_snow":  # ロープ登攀中の雪: 動きはロープと同じ
+                    kind = "rope"
                 if kind in ("snow", "bear", "flower"):
                     ev = next(
                         (
@@ -550,8 +557,6 @@ class ClimbStateMachine(_MachineBase):
             angles = gait
             bob = bob_amp * abs(math.sin(ph))
             motion = self._gait
-            if kind == "snow":
-                snow_out = snow_flakes(self._snow_table, pos, H, te)
         elif kind == "bear":
             motion = Motion.BEAR
             angles = gait
@@ -645,6 +650,8 @@ class ClimbStateMachine(_MachineBase):
         else:
             angles = gait
             motion = self._gait
+        if snowing:
+            snow_out = snow_flakes(self._snow_table, pos, H, te)
         if kind not in ("spawn", "ready"):  # 歩き出しは ready ポーズから滑らかに移る
             bw = smoothstep(tw / _START_BLEND)
             if bw < 1.0:
@@ -730,6 +737,10 @@ class ClimbStateMachine(_MachineBase):
             except Exception:
                 pass
         self._fbase = fbase
+        # 登頂記念テキストは登山家と旗の中間の上に置く
+        self._title_pos = v_add(
+            v_lerp(pos, fbase, 0.5), v_scale(UP, TITLE_HEIGHT_H * H)
+        )
         self._flag_y = fh
         self._flag_x = v_norm(v_cross(fh, UP))
         self._flag_frame = m_frame(fbase, self._flag_x, fh, UP)
@@ -853,7 +864,8 @@ class ClimbStateMachine(_MachineBase):
                     max(dt, 1.0 / FPS),
                     1.0 + 0.4 * tc * tc * (3.0 - 2.0 * tc),
                 )
-        out = FrameOutput(self.phase, parts, None, flag, camera)
+        title = self._title_pos if t >= _T_CEL0 else None  # 旗を立てた後から表示
+        out = FrameOutput(self.phase, parts, None, flag, camera, title=title)
         return self._emit(out, now)
 
 

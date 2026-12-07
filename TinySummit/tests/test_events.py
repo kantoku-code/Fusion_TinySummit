@@ -14,6 +14,7 @@ from TinySummit.animation.schedule import build_schedule
 from TinySummit.config import (
     BEAR_FLEE_SPEED,
     EVENT_GAP_H,
+    ROPE_SPEED,
     SNOW_COUNT,
     SNOW_SPEED,
     T_BEAR_FLEE,
@@ -78,8 +79,13 @@ class PickEventsTest(unittest.TestCase):
             got = events.pick_events(tr, secs, 1.0, v, random.Random(seed), True)
             iv = []
             for k, s in got:
-                e = s + (T_SNOW * SNOW_SPEED * v if k == "snow" else 0.0)
-                self.assertTrue(any(a - 1e-9 <= s and e <= b + 1e-9 for a, b in rs))
+                on_rope = any(a < s < b for a, b, *_ in secs)
+                span = T_SNOW * SNOW_SPEED * v * (ROPE_SPEED if on_rope else 1.0)
+                e = s + (span if k == "snow" else 0.0)
+                allowed = rs + ([(a, b) for a, b, *_ in secs] if k == "snow" else [])
+                self.assertTrue(
+                    any(a - 1e-9 <= s and e <= b + 1e-9 for a, b in allowed)
+                )
                 iv.append((s, e))
             iv.sort()
             for (_, e0), (s1, _) in zip(iv, iv[1:]):
@@ -93,6 +99,18 @@ class PickEventsTest(unittest.TestCase):
         self.assertEqual(
             events.pick_events(tr, [], 1.0, 1.0, random.Random(0), True), []
         )
+
+    def test_snow_on_rope(self) -> None:
+        tr = _flat(40)  # L = 11.7、歩行範囲は狭く雪 (v=1 で 2.5) は置けない
+        secs = [(3.0, 9.0, True)]
+        for seed in range(10):
+            got = events.pick_events(tr, secs, 1.0, 1.0, random.Random(seed), True)
+            snow = [s for k, s in got if k == "snow"]
+            self.assertEqual(len(snow), 1)
+            s = snow[0]
+            self.assertTrue(
+                3.0 < s and s + T_SNOW * SNOW_SPEED * ROPE_SPEED <= 9.0 + 1e-9
+            )
 
     def test_prefers_gentle_slope(self) -> None:
         n = 200
