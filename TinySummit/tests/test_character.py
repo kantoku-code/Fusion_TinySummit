@@ -10,6 +10,7 @@ import _support  # noqa: F401
 from TinySummit import config
 from TinySummit.character.model import (
     ARM_TIP,
+    CLIMBER,
     JOINTS,
     box,
     build_climber,
@@ -23,9 +24,17 @@ from TinySummit.character.props import (
     cloth_coords,
     cloth_indices,
     cloth_normal_indices,
+    coffee_cup,
     flag_pole,
 )
-from TinySummit.core.matrix import m_apply, m_frame, m_identity
+from TinySummit.core.matrix import (
+    m_apply,
+    m_frame,
+    m_identity,
+    m_mul,
+    m_rot_x,
+    m_trans,
+)
 from TinySummit.core.vec import v_cross, v_dot, v_len, v_norm, v_scale, v_sub
 
 
@@ -150,6 +159,89 @@ class TestFlag(unittest.TestCase):
         pc, _pn, _pi = flag_pole(H)
         self.assertAlmostEqual(min(pc[2::3]), 0.0, places=9)
         self.assertAlmostEqual(max(pc[2::3]), 1.3 * H, places=9)
+
+
+class TestExtendedPoseAndMatrices(unittest.TestCase):
+    NEW_MODES = (
+        "hike", "scramble", "rest", "sit", "drink", "draw_flag", "idle", "wave"
+    )  # fmt: skip
+
+    def test_default_kwargs_identical(self) -> None:
+        root = m_frame((1.0, 2.0, 3.0), (0, 1, 0), (-1, 0, 0), (0, 0, 1))
+        ang = pose("walk", 0.3, 0.7, 1.0)
+        a = part_matrices(root, ang, 0.05, 2.0)
+        b = part_matrices(root, ang, 0.05, 2.0, scale=1.0, lean=0.0, yaw=0.0)
+        self.assertEqual(a, b)
+        # 旧式の組み立てと直接比較
+        H, bob = 2.0, 0.05
+        for name, joint, _, _ in CLIMBER:
+            px, py, pz = JOINTS[joint]
+            m = m_mul(m_mul(root, m_trans((0.0, 0.0, bob))), m_trans((px * H, py * H, pz * H)))
+            th = ang.get(joint, 0.0)
+            if th:
+                m = m_mul(m, m_rot_x(th))
+            for x, y in zip(a[name], m):
+                self.assertAlmostEqual(x, y, places=12)
+
+    def test_scale_lean_yaw_side_change_matrices(self) -> None:
+        root = m_identity()
+        base = part_matrices(root, {}, 0.0, 1.0)
+        for kw in ({"scale": 2.0}, {"lean": 0.3}, {"yaw": 0.5}):
+            m = part_matrices(root, {}, 0.0, 1.0, **kw)
+            self.assertNotEqual(m["head"], base["head"], kw)
+            self.assertTrue(all(math.isfinite(x) for x in m["head"]))
+        m = part_matrices(root, {}, 0.0, 1.0, scale=2.0)
+        self.assertAlmostEqual(m["head"][3], 0.0)
+        self.assertAlmostEqual(m["head"][11], 2.0 * base["head"][11])
+        m = part_matrices(root, {"shR_side": 0.4}, 0.0, 1.0)
+        self.assertNotEqual(m["armR"], base["armR"])
+        self.assertEqual(m["armL"], base["armL"])
+        # 向き・順序の検証
+        m = part_matrices(root, {}, 0.0, 1.0, lean=0.3)
+        self.assertGreater(m["head"][7], 0.0)  # 前傾: 頭が +Y へ
+        m = part_matrices(root, {}, 0.0, 1.0, yaw=math.pi / 2)
+        self.assertAlmostEqual(m["head"][3], 0.0)
+        self.assertAlmostEqual(m["head"][7], 0.0)
+        self.assertAlmostEqual(m["head"][11], 0.68)
+        self.assertAlmostEqual(m["armR"][3], 0.0)
+        self.assertAlmostEqual(m["armR"][7], 0.19)
+        self.assertAlmostEqual(m["armR"][11], 0.64)
+        m = part_matrices(root, {}, 0.1, 1.5, scale=2.0)
+        self.assertAlmostEqual(m["head"][11], 2.0 * (0.1 + 0.68 * 1.5))
+        m = part_matrices(root, {"shR_side": 0.4}, 0.0, 1.0)
+        # 腕先端 (-Z 方向) は Ry(+) で -X 側 (体の内側) へ振れる
+        tip = (0.0, 0.0, -0.28)
+        self.assertLess(m_apply(m["armR"], tip)[0], m_apply(base["armR"], tip)[0])
+
+    def test_new_poses_have_keys_and_finite(self) -> None:
+        for mode in self.NEW_MODES:
+            for t, ph in ((0.0, 0.0), (0.7, 1.3), (2.0, 0.6)):
+                a = pose(mode, t, ph, 1.0)
+                for k in ("hipL", "hipR", "shL", "shR", "neck"):
+                    self.assertIn(k, a, mode)
+                self.assertTrue(all(math.isfinite(v) for v in a.values()), mode)
+        self.assertIn("shR_side", pose("wave", 0.0, 0.0, 0.0))
+
+    def test_draw_flag_end_matches_plant(self) -> None:
+        a = pose("draw_flag", 0.0, 1.0, 0.0)
+        p = pose("plant", 0.0, 0.0, 0.0)
+        for k in p:
+            self.assertAlmostEqual(a[k], p[k], places=9)
+
+    def test_pose_lerp_union_keys(self) -> None:
+        a = {"x": 1.0}
+        b = {"x": 3.0, "y": 2.0}
+        r = pose_lerp(a, b, 0.5)
+        self.assertEqual(r, {"x": 2.0, "y": 1.0})
+        self.assertEqual(pose_lerp(b, a, 0.5), {"x": 2.0, "y": 1.0})
+
+    def test_coffee_cup(self) -> None:
+        c, n, idx = coffee_cup(1.0)
+        self.assertEqual(len(c), 48 * 3)
+        self.assertEqual(len(n), len(c))
+        self.assertEqual(len(idx), 24 * 3)
+        self.assertTrue(0 <= min(idx) and max(idx) < len(c) // 3)
+        self.assertAlmostEqual(min(c[2::3]), 0.0, places=9)
 
 
 if __name__ == "__main__":

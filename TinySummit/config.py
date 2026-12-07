@@ -53,12 +53,23 @@ COLORS = {
     "pole": (225, 225, 225),
     "rope": (139, 90, 43),
     "piton": (170, 170, 170),
+    "mug": (245, 245, 240),
 }
 
 # --- 以下は a1 のリテラルを定数化したもの ---
 T_ARRIVAL = 0.5  # a1 L1526 animate_summit: t_arr
 T_PLANT = 1.0  # a1 L1526 animate_summit: t_plant
 T_CELEBRATE = 2.0  # a1 L1526 animate_summit: t_cel
+T_SPAWN = 0.5  # 登山家が現れる時間
+T_FLAG_DRAW = 1.0  # リュックから旗を取り出す時間
+T_IDLE = 3.0  # 万歳後に旗の横で待機する時間
+T_REST = 1.0  # ロープ登攀後の一休み
+T_COFFEE = 3.0  # コーヒー休憩
+T_WAVE = 2.5  # 経路が無いときに手を振る時間
+HIKE_DEG = 15.0  # これ以上の斜面角で HIKE
+SCRAMBLE_DEG = 40.0  # これ以上の斜面角で SCRAMBLE
+MOTION_HYST_DEG = 4.0  # 歩行モード切替のヒステリシス幅
+COFFEE_FLAT_LEN_H = 1.5  # コーヒー休憩に必要な平坦区間の長さ (H 単位)
 STITCH_RATIO = 0.6  # a1 L1643: stitch_boundaries の半径 = 0.6 * mean_e (平均辺長比)
 MESH_TOL_RATIO = 1e-5  # a1 L916: merge_mesh の tol = max(diag * 1e-5, 1e-7)
 MESH_TOL_MIN = 1e-7  # a1 L916: 上記の下限 (絶対値)

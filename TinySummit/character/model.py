@@ -3,7 +3,15 @@
 
 from __future__ import annotations
 
-from ..core.matrix import M16, m_mul, m_rot_x, m_trans
+from ..core.matrix import (
+    M16,
+    m_mul,
+    m_rot_x,
+    m_rot_y,
+    m_rot_z,
+    m_scale,
+    m_trans,
+)
 
 
 def box(cx: float, cy: float, cz: float, sx: float, sy: float, sz: float) -> tuple:
@@ -102,13 +110,38 @@ ARM_TIP = (
 )  # 右腕メッシュ (CLIMBER の armR) の先端、肩関節ローカル (H 単位)
 
 
-def part_matrices(root_m: M16, angles: dict, bob: float, H: float) -> dict:
-    """part -> root * T(bob up) * T(pivot*H) * Rx(theta)。全て剛体。"""
-    base = m_mul(root_m, m_trans((0.0, 0.0, bob)))
+def part_matrices(
+    root_m: M16,
+    angles: dict,
+    bob: float,
+    H: float,
+    *,
+    scale: float = 1.0,
+    lean: float = 0.0,
+    yaw: float = 0.0,
+) -> dict:
+    """part -> base * T(pivot*H) * Ry(side) * Rx(theta)。
+
+    base = root * Rz(yaw) * S(scale) * T(0,0,bob) * Rx(-lean)。
+    yaw / scale / lean が既定値 (0 / 1 / 0) のときはその因子を掛けない。
+    side は angles["<joint>_side"] (関節の横振り, rad)。0 なら掛けない。
+    scale は一様スケール (bob はスケール後の座標系で解釈される)。
+    """
+    base = root_m
+    if yaw:
+        base = m_mul(base, m_rot_z(yaw))
+    if scale != 1.0:
+        base = m_mul(base, m_scale(scale))
+    base = m_mul(base, m_trans((0.0, 0.0, bob)))
+    if lean:
+        base = m_mul(base, m_rot_x(-lean))
     out = {}
     for name, joint, _, _ in CLIMBER:
         px, py, pz = JOINTS[joint]
         m = m_mul(base, m_trans((px * H, py * H, pz * H)))
+        side = angles.get(joint + "_side", 0.0)
+        if side:
+            m = m_mul(m, m_rot_y(side))
         th = angles.get(joint, 0.0)
         out[name] = m_mul(m, m_rot_x(th)) if th else m
     return out

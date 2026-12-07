@@ -54,6 +54,27 @@ def m_rot_x(a: float) -> M16:
     return m
 
 
+def m_rot_y(a: float) -> M16:
+    c, s = math.cos(a), math.sin(a)
+    m = m_identity()
+    m[0], m[2], m[8], m[10] = c, s, -s, c
+    return m
+
+
+def m_rot_z(a: float) -> M16:
+    c, s = math.cos(a), math.sin(a)
+    m = m_identity()
+    m[0], m[1], m[4], m[5] = c, -s, s, c
+    return m
+
+
+def m_scale(s: float) -> M16:
+    """一様スケール。"""
+    m = m_identity()
+    m[0] = m[5] = m[10] = s
+    return m
+
+
 def m_mul(a: M16, b: M16) -> M16:
     """a * b (b を先に適用)。"""
     return [

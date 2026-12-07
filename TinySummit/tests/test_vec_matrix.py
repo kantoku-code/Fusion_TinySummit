@@ -65,6 +65,20 @@ class MatrixTest(unittest.TestCase):
         self.assertAlmostEqual(r[1], math.sin(0.3), places=9)
         self.assertAlmostEqual(r[2], -math.cos(0.3), places=9)
 
+    def test_rot_y_apply(self) -> None:
+        r = matrix.m_apply(matrix.m_rot_y(math.pi / 2), (0.0, 0.0, 1.0))
+        self.assertAlmostEqual(r[0], 1.0, places=9)
+        self.assertAlmostEqual(r[2], 0.0, places=9)
+
+    def test_rot_z_apply(self) -> None:
+        r = matrix.m_apply(matrix.m_rot_z(math.pi / 2), (1.0, 0.0, 0.0))
+        self.assertAlmostEqual(r[0], 0.0, places=9)
+        self.assertAlmostEqual(r[1], 1.0, places=9)
+
+    def test_scale_apply(self) -> None:
+        r = matrix.m_apply(matrix.m_scale(2.5), (1.0, -2.0, 3.0))
+        self.assertEqual(r, (2.5, -5.0, 7.5))
+
     def test_identity_mul(self) -> None:
         m = matrix.m_trans((1.0, 2.0, 3.0))
         self.assertEqual(matrix.m_mul(matrix.m_identity(), m), m)

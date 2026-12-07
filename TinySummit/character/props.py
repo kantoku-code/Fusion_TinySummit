@@ -10,6 +10,22 @@ from .model import box
 FLAG_NX, FLAG_NY = 6, 4
 
 
+def coffee_cup(H: float) -> tuple:
+    """コーヒーカップ (原点=底面中心, +Z 上)。本体 + 取っ手。(coords, normals, idx)。"""
+    coords: list = []
+    normals: list = []
+    idx: list = []
+    for c, n, i in (
+        box(0.0, 0.0, 0.045 * H, 0.07 * H, 0.07 * H, 0.09 * H),
+        box(0.04 * H, 0.0, 0.045 * H, 0.02 * H, 0.02 * H, 0.05 * H),
+    ):
+        base = len(coords) // 3
+        coords += c
+        normals += n
+        idx += [base + q for q in i]
+    return coords, normals, idx
+
+
 def flag_pole(H: float) -> tuple:
     """細い棒 (ローカル: 底面 z=0、高さ 1.3H)。"""
     return box(0.0, 0.0, 0.65 * H, 0.03 * H, 0.03 * H, 1.3 * H)
