@@ -8,7 +8,15 @@ import math
 import time
 from collections.abc import Callable
 
-from ..config import COS_PROHIBIT, ROPE_ENABLED, W_DOWN, W_OVERHANG, W_PROHIBIT, W_SLOPE
+from ..config import (
+    COS_PROHIBIT,
+    ROPE_ENABLED,
+    W_AIR,
+    W_DOWN,
+    W_OVERHANG,
+    W_PROHIBIT,
+    W_SLOPE,
+)
 from .vec import Vec, v_dot, v_len, v_norm, v_sub
 
 
@@ -100,8 +108,10 @@ def astar(
     g: int,
     timeout: float,
     tick: Callable[[], None] | None = None,
+    *,
+    air: set | None = None,
 ) -> list | None:
-    """頂点 index 列を返す。到達不能/タイムアウトは None。tick は 2000 pop 毎に呼ぶ。"""
+    """頂点 index 列を返す。到達不能/タイムアウトは None。air の辺は距離 * W_AIR のコスト。"""
     t0 = time.perf_counter()
     goal = verts[g]
 
@@ -134,7 +144,10 @@ def astar(
         for v in adj[u]:
             if v in closed:
                 continue
-            c = gu + edge_cost(verts, normals, u, v)
+            if air is not None and (u, v) in air:
+                c = gu + v_len(v_sub(verts[v], verts[u])) * W_AIR
+            else:
+                c = gu + edge_cost(verts, normals, u, v)
             if c < gs.get(v, float("inf")):
                 gs[v] = c
                 prev[v] = u

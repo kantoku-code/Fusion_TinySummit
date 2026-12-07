@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .. import config
+from .air import air_links, build_track_points, merge_air_sections
 from .mesh import (
     build_adjacency,
     edge_stats,
@@ -17,8 +18,8 @@ from .mesh import (
     vertex_tris,
 )
 from .pathfinder import astar, connected_component, pick_starts, pick_summit
-from .track import Track, laplacian_smooth, reproject, resample, rope_sections
-from .vec import Tri, Vec
+from .track import Track, is_air, laplacian_smooth, reproject, resample, rope_sections
+from .vec import Tri, Vec, v_len, v_sub
 
 
 @dataclass
@@ -47,7 +48,7 @@ class RoutePlan:
     pts: list[Vec]
     pn: list[Vec]
     track: Track
-    sections: list[tuple[float, float, bool]]
+    sections: list[tuple]
     H: float
     elevation: float
     stats: dict[str, object]
@@ -57,11 +58,34 @@ class RoutePlan:
         return reproject([p], self.path[-1:], self.verts, self.tris, self.vtris)[0][0]
 
 
+def _search_auto(
+    mesh: MountainMesh,
+    normals: list[Vec],
+    adj: list,
+    eye: Vec,
+    summit: int,
+    tick: Callable[[], None],
+) -> tuple[int, list[int]] | None:
+    """視点から出発点候補を選び、山頂までの (start, path) を返す。無ければ None。"""
+    verts = mesh.verts
+    comp = connected_component(adj, summit)
+    starts = [s for s in pick_starts(verts, normals, eye, comp, 5) if s != summit][
+        : config.MAX_START_TRIES
+    ]
+    tick()
+    for s in starts:
+        path = astar(verts, normals, adj, s, summit, config.SEARCH_TIMEOUT, tick)
+        if path:
+            return s, path
+    return None
+
+
 def plan_route(
     mesh: MountainMesh,
     eye: Vec,
     size_ratio: float,
     tick: Callable[[], None],
+    start_point: Vec | None = None,
 ) -> RoutePlan | None:
     """山頂までの経路を計画する。経路が無ければ None を返す。"""
     verts, tris = mesh.verts, mesh.tris
@@ -79,31 +103,39 @@ def plan_route(
 
     H = mesh.diag * size_ratio
     summit = pick_summit(verts, mesh.diag)
-    comp = connected_component(adj, summit)
-    starts = [s for s in pick_starts(verts, normals, eye, comp, 5) if s != summit][
-        : config.MAX_START_TRIES
-    ]
-    tick()
-
+    air: set = set()
     t1 = time.perf_counter()
-    path = None
-    start = None
-    for s in starts:
-        path = astar(verts, normals, adj, s, summit, config.SEARCH_TIMEOUT, tick)
-        if path:
-            start = s
-            break
+    if start_point is None:
+        found = _search_auto(mesh, normals, adj, eye, summit, tick)
+        if found is None:
+            return None
+        start, path = found
+        raw = [verts[i] for i in path]
+        pts = resample(raw, H / 3.0)
+        pts = laplacian_smooth(pts, 2, 0.5)
+        pts, pn = reproject(pts, path, verts, tris, vtri)
+        spans: list = []
+    else:
+        air = air_links(verts, normals, tris, adj, tick)
+        start = min(
+            range(len(verts)),
+            key=lambda i: v_len(v_sub(verts[i], start_point)),
+        )
+        if start == summit:
+            return None
+        tick()
+        path = astar(
+            verts, normals, adj, start, summit, config.SEARCH_TIMEOUT, tick, air=air
+        )
+        if not path:
+            return None
+        tick()
+        pts, pn, spans = build_track_points(path, air, verts, tris, vtri, normals, H)
     t_astar = time.perf_counter() - t1
-    if not path or start is None:
-        return None
     tick()
-
-    raw = [verts[i] for i in path]
-    pts = resample(raw, H / 3.0)
-    pts = laplacian_smooth(pts, 2, 0.5)
-    pts, pn = reproject(pts, path, verts, tris, vtri)
     track = Track(pts, pn, H)
-    sections = rope_sections(track, H) if config.ROPE_ENABLED else []
+    steep = rope_sections(track, H) if config.ROPE_ENABLED else []
+    sections = merge_air_sections(track, steep, spans, H) if spans else steep
     tick()
 
     zmin = min(v[2] for v in verts)
@@ -132,5 +164,7 @@ def plan_route(
             "n_raw": len(path),
             "n_pts": len(pts),
             "branch": ":".join(mesh.branches),
+            "air_links": len(air) // 2,
+            "air_sections": sum(1 for sec in sections if is_air(sec)),
         },
     )

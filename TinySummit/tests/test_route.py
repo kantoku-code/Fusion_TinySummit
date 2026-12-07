@@ -10,6 +10,7 @@ import _support  # noqa: F401
 from TinySummit import runtime
 from TinySummit.core.mesh import merge_bodies
 from TinySummit.core.route import MountainMesh, plan_route
+from TinySummit.core.track import is_air
 
 
 def _box(x0: float, y0: float, z0: float, x1: float, y1: float, z1: float, n: int = 1):
@@ -105,6 +106,48 @@ class PlanRouteTest(unittest.TestCase):
         self.assertEqual(mesh.owner[plan.summit], 1)
         owners = {mesh.owner[i] for i in plan.path}
         self.assertTrue({0, 1} <= owners)
+
+
+class AirRouteTest(unittest.TestCase):
+    def test_two_separated_boxes(self) -> None:
+        low = _box(0, 0, 0, 4, 4, 1, 2)
+        high = _box(8, 0, 0, 12, 4, 6, 2)
+        mesh = _mesh([low, high], 15.0)
+        start_point = (2.0, 2.0, 1.0)
+        plan = plan_route(
+            mesh, (0.0, -30.0, 5.0), 0.1, lambda: None, start_point=start_point
+        )
+        self.assertIsNotNone(plan)
+        assert plan is not None
+        self.assertLess(math.dist(plan.verts[plan.path[0]], start_point), 1.5)
+        self.assertEqual(plan.path[-1], plan.summit)
+        self.assertEqual(mesh.owner[plan.summit], 1)
+        air = [s for s in plan.sections if is_air(s)]
+        self.assertEqual(len(air), 1)
+        s0, s1 = air[0][0], air[0][1]
+        self.assertTrue(4.0 <= s1 - s0 <= 5.0)  # 隙間 4 (頂点が粗いので斜めになる)
+        inside = [p for p, s in zip(plan.track.pts, plan.track.s) if s0 <= s <= s1]
+        self.assertTrue(inside)
+        for p in inside:
+            self.assertTrue(4.0 - 1e-6 <= p[0] <= 8.0 + 1e-6)
+        secs = plan.sections
+        self.assertEqual(secs, sorted(secs, key=lambda s: s[0]))
+        for x, y in zip(secs, secs[1:]):
+            self.assertLessEqual(x[1], y[0] + 1e-9)
+        self.assertEqual(plan.stats["air_links"], 1)
+        self.assertEqual(plan.stats["air_sections"], 1)
+
+    def test_start_equals_summit_returns_none(self) -> None:
+        mesh = _mesh([_box(0, 0, 0, 4, 4, 1, 2)], 6.0)
+        plan = plan_route(mesh, (0, -9, 3), 0.1, lambda: None, start_point=(2, 2, 1))
+        self.assertIsNone(plan)
+
+    def test_no_start_point_has_no_air(self) -> None:
+        mesh = _mesh(_support.synthetic_mountain(), 10.0)
+        plan = plan_route(mesh, (4.0, -20.0, 5.0), 0.1, lambda: None)
+        assert plan is not None
+        self.assertEqual(plan.stats["air_links"], 0)
+        self.assertFalse(any(is_air(s) for s in plan.sections))
 
 
 if __name__ == "__main__":
