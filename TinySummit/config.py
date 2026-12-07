@@ -71,10 +71,10 @@ COLORS = {
 TITLE_SIZE_H = 0.4  # 登頂記念テキストの文字サイズ (H 単位)
 TITLE_HEIGHT_H = 2.0  # 登頂記念テキストの中心の高さ (足元から、H 単位)
 
-# --- 以下は a1 のリテラルを定数化したもの ---
-T_ARRIVAL = 0.5  # a1 L1526 animate_summit: t_arr
-T_PLANT = 1.0  # a1 L1526 animate_summit: t_plant
-T_CELEBRATE = 2.0  # a1 L1526 animate_summit: t_cel
+# --- 以下は演出とメッシュ処理の定数 ---
+T_ARRIVAL = 0.5  # 山頂に到着する時間
+T_PLANT = 1.0  # 旗を立てる時間
+T_CELEBRATE = 2.0  # 万歳する時間
 T_SPAWN = 0.5  # 登山家が現れる時間
 T_FLAG_DRAW = 1.0  # リュックから旗を取り出す時間
 T_IDLE = 3.0  # 万歳後に旗の横で待機する時間
@@ -93,12 +93,12 @@ EVENT_GAP_H = 2.0  # イベント同士の最小間隔 (H 単位)
 HIKE_DEG = 15.0  # これ以上の斜面角で HIKE
 SCRAMBLE_DEG = 40.0  # これ以上の斜面角で SCRAMBLE
 MOTION_HYST_DEG = 4.0  # 歩行モード切替のヒステリシス幅
-STITCH_RATIO = 0.6  # a1 L1643: stitch_boundaries の半径 = 0.6 * mean_e (平均辺長比)
-MESH_TOL_RATIO = 1e-5  # a1 L916: merge_mesh の tol = max(diag * 1e-5, 1e-7)
-MESH_TOL_MIN = 1e-7  # a1 L916: 上記の下限 (絶対値)
+STITCH_RATIO = 0.6  # 境界を縫い合わせる半径 = 0.6 * mean_e (平均辺長比)
+MESH_TOL_RATIO = 1e-5  # メッシュ結合の許容差 tol = max(diag * 1e-5, 1e-7)
+MESH_TOL_MIN = 1e-7  # 上記の下限 (絶対値)
 PREPARE_BUDGET_S = 0.04  # 準備フェーズで 1 フレームに使う時間の上限
 GRACE_S = 0.5  # 開始直後に中断判定を行わない猶予
-MAX_START_TRIES = 3  # a1 L1650: 試行する start の最大数
+MAX_START_TRIES = 3  # 試行する start の最大数
 FACE_YIELD_EVERY = 20  # メッシュ化でこの面数ごとに制御を返す
 
 

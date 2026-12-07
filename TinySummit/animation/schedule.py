@@ -198,7 +198,7 @@ def rope_shape(
     hand: Vec,
     H: float,
 ) -> RopeFrame:
-    """a1 update_rope が描くロープ線とピトンの位置を、描画なしで返す。"""
+    """ロープ線とピトンの位置を、描画なしで返す。"""
     s0, s1, asc = sections[sec][:3]
     if is_air(sections[sec]):
         return _air_rope_shape(track, s0, s1, kind, u, H)

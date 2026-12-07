@@ -88,7 +88,7 @@ class PlanRouteTest(unittest.TestCase):
         )
 
     def test_floating_summit_routes_within_its_component(self) -> None:
-        # a1 の意味論: start は山頂の連結成分から選ぶため、浮遊ボックス内だけの経路になる
+        # start は山頂の連結成分から選ぶため、浮遊ボックス内だけの経路になる
         low = _box(0, 0, 0, 4, 4, 1, 2)
         high = _box(20, 0, 10, 24, 4, 14, 2)
         mesh = _mesh([low, high], 30.0)

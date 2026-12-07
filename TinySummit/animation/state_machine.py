@@ -1,5 +1,5 @@
 # Fusion360API Python module
-"""登攀から登頂演出までのフレーム単位の状態機械 (a1 animate_climb / animate_summit の移植) を定義する。"""
+"""登攀から登頂演出までのフレーム単位の状態機械を定義する。"""
 
 from __future__ import annotations
 
@@ -254,7 +254,7 @@ def _coffee_pose(te: float, gait: dict) -> tuple:
 
 @dataclass
 class FlagFrame:
-    """旗の 1 フレーム (a1 Flag.update(t, m16) の引数)。"""
+    """旗の 1 フレーム (経過時間と配置行列)。"""
 
     t: float
     matrix: M16
@@ -265,7 +265,7 @@ class FrameOutput:
     """1 フレームの描画指示。
 
     rope: None はロープを消す。rope_keep が True のとき rope は None だが、
-    直前のロープ表示をそのまま保持する (a1 は update_rope 例外時に前の表示を残した)。
+    直前のロープ表示をそのまま保持する (ロープ形状の計算に失敗したときに使う)。
     flag: None は旗に触れない。camera: None はカメラに触れない。
     motion: CLIMB 中は常に非 None、SPAWN / READY / 登頂 / 手振りでは None。
     cup: コーヒーカップの行列 (None は非表示)。
@@ -408,7 +408,7 @@ class ClimbStateMachine(_MachineBase):
             return self._update_climb(now)
         return self._update_summit(now)
 
-    # --- 登攀 (a1 animate_climb のループ 1 反復) ---
+    # --- 登攀 (1 フレーム分) ---
     def _update_climb(self, now: float) -> FrameOutput:
         """登攀段階を 1 フレーム進めて FrameOutput を返す。"""
         track, H, sched = self.track, self.H, self.sched
@@ -725,7 +725,7 @@ class ClimbStateMachine(_MachineBase):
             self._begin_summit()
         return out
 
-    # --- 登頂 (a1 animate_summit の準備) ---
+    # --- 登頂 (演出の準備) ---
     def _begin_summit(self) -> None:
         """登頂演出に必要な姿勢・旗・カメラ位置などを準備する。"""
         H = self.H

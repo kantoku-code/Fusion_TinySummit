@@ -20,7 +20,7 @@ from .messages import set_language, tr
 # Fusion に登録するコマンドの一意な ID。
 _COMMAND_ID = "kantoku_TinySummit"
 # コマンドボタンを配置する Fusion のアドイン用パネル ID。
-_PANEL_ID = "SolidScriptsAddinsPanel"
+_PANEL_ID = "SolidInspectPanel"
 # フレーム駆動用カスタムイベントの ID。
 _FRAME_EVENT_ID = "kantoku_TinySummit_frame"
 # 山にするボディを選択する入力の ID。

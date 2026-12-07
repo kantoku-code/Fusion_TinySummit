@@ -20,7 +20,7 @@ from .core.frame import to_internal
 from .core.route import MountainMesh
 from .core.vec import Tri, Vec, v_cross, v_dot, v_sub
 
-_ATTEMPTS = 4  # a1 get_mesh の粗くして再試行する最大回数
+_ATTEMPTS = 4  # メッシュ取得を粗くして再試行する最大回数
 
 
 def user_language_code() -> str:

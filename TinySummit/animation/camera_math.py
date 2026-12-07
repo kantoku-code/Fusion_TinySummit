@@ -115,7 +115,7 @@ def _wrap(a: float) -> float:
 
 
 class FollowCamState:
-    """元カメラから指数平滑で側面カメラへ移行する追従状態 (a1 FollowCam の adsk 無し部分)。
+    """元カメラから指数平滑で側面カメラへ移行する追従状態 (adsk に依存しない計算部分)。
 
     ray_hit(a, b, t_min) を渡すと、登山者が山に隠れたとき見える位置へ回り込む。
     ray_hit は線分 a→b の最初の交差の割合 (t_min より先) か None を返す。
@@ -151,7 +151,7 @@ class FollowCamState:
         c: float = 0.0,
         tup: Vec = UP,
     ) -> CameraFrame:
-        """a1 FollowCam.update と同じ平滑計算。eye/tgt は返却前に更新する。"""
+        """指数平滑でカメラ位置を追従させる。eye/tgt は返却前に更新する。"""
         self.side = side_dir(right, self.side)
         if self.sign is None:  # 開始時に一度だけ、元カメラに近い側を選ぶ
             self.sign = (
