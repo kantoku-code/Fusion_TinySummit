@@ -18,7 +18,7 @@ from .animation.schedule import build_schedule
 from .animation.state_machine import ClimbStateMachine
 from .config import Settings
 from .core.route import MountainMesh, RoutePlan, plan_route
-from .core.vec import v_add, v_scale
+from .core.vec import Vec, v_add, v_scale
 from .fusion_io import hide_other_bodies, mesh_job, restore_bodies
 from .graphics.camera import CameraRig
 from .graphics.primitives import (
@@ -45,6 +45,7 @@ class Expedition:
         settings: Settings,
         frame_event_id: str,
         on_end: Callable[[Expedition], None],
+        start_point: Vec | None = None,
     ) -> None:
         self.app = app
         self.ui = app.userInterface
@@ -52,6 +53,7 @@ class Expedition:
         self.settings = settings
         self.frame_event_id = frame_event_id
         self.on_end = on_end
+        self.start_point = start_point
         self.run_id: str = uuid.uuid4().hex
         self.hooks = Hooks(on_error=self._log_cleanup)
         self.stage = "idle"
@@ -222,8 +224,10 @@ class Expedition:
         cam_eye = self.app.activeViewport.camera.eye  # 読み取りのみ
         eye = (cam_eye.x, cam_eye.y, cam_eye.z)
         size_ratio = self.settings.size_ratio
+        start_point = self.start_point
         self.job = BackgroundJob(
-            lambda tick: plan_route(mesh, eye, size_ratio, tick), name="TinySummitPlan"
+            lambda tick: plan_route(mesh, eye, size_ratio, tick, start_point),
+            name="TinySummitPlan",
         )
         self.stage = "plan"
         self.job.start()
@@ -361,7 +365,7 @@ class Expedition:
                 fps=sm.frames / max(t_anim, 1e-6),
                 cloth_refits=scene.cloth_refits,
                 rope_sections=len(plan.sections),
-                rope_length=sum(b - a for a, b, _ in plan.sections) * 10,
+                rope_length=sum(b - a for a, b, *_ in plan.sections) * 10,
                 rope_refits=scene.rope_fallbacks + sm.rope_errors,
             )
         return text

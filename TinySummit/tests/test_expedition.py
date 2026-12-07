@@ -163,7 +163,7 @@ class _SM:
 def _plan() -> SimpleNamespace:
     return SimpleNamespace(
         track=SimpleNamespace(length=5.0),
-        sections=[(0.0, 1.0, True)],
+        sections=[(0.0, 1.0, True), (1.0, 1.5, True, True)],
         H=1.0,
         snap=lambda p: p,
         pts=[(0.0, 0.0, 0.0), (0.0, 0.0, 1.0)],
@@ -212,8 +212,9 @@ class ExpeditionTest(unittest.TestCase):
             yield
             return self.mesh_result
 
-        def plan_route(mesh, eye, size_ratio, tick):
+        def plan_route(mesh, eye, size_ratio, tick, start_point=None):
             self.plan_args = (mesh, eye, size_ratio)
+            self.plan_start = start_point
             if isinstance(self.plan_result, Exception):
                 raise self.plan_result
             return self.plan_result
@@ -251,10 +252,15 @@ class ExpeditionTest(unittest.TestCase):
             self.addCleanup(p.stop)
         self.addCleanup(lambda: expedition.EXTENSIONS.clear())
 
-    def make(self, **kw) -> expedition.Expedition:
+    def make(self, start_point=None, **kw) -> expedition.Expedition:
         settings = config.Settings(**kw)
         exp = expedition.Expedition(
-            self.app, self.bodies, settings, "evt", self.ended.append
+            self.app,
+            self.bodies,
+            settings,
+            "evt",
+            self.ended.append,
+            start_point=start_point,
         )
         exp.start()
         return exp
@@ -309,6 +315,20 @@ class ExpeditionTest(unittest.TestCase):
         self.assertIn("[DEBUG]", text)
         self.assertIn("ロープ線の再フィット: 2", text)
         self.assertIn("旗の再フィット: 2", text)
+        self.assertIn("ロープ区間数: 2", text)
+        self.assertIn("ロープ長: 15.0 mm", text)
+
+    def test_start_point_passed_to_plan_route(self) -> None:
+        exp = self.make(start_point=(1.0, 2.0, 3.0))
+        self.assertEqual(exp.start_point, (1.0, 2.0, 3.0))
+        self.run_until_animate(exp)
+        self.assertEqual(self.plan_start, (1.0, 2.0, 3.0))
+
+    def test_start_point_defaults_to_none(self) -> None:
+        exp = self.make()
+        self.assertIsNone(exp.start_point)
+        self.run_until_animate(exp)
+        self.assertIsNone(self.plan_start)
 
     def test_abort_idempotent_and_on_end_once(self) -> None:
         exp = self.make()

@@ -93,10 +93,11 @@ class _CommandInputs:
     def __init__(self) -> None:
         self.calls: list = []
         self.selection = _SelectionInput()
+        self.start = _SelectionInput()
 
     def addSelectionInput(self, *args):
         self.calls.append(args)
-        return self.selection
+        return self.selection if len(self.calls) == 1 else self.start
 
 
 def _command():
@@ -109,7 +110,10 @@ def _command():
 class _FakeExpedition:
     instances: list = []
 
-    def __init__(self, app, bodies, settings, frame_event_id, on_end) -> None:
+    def __init__(
+        self, app, bodies, settings, frame_event_id, on_end, start_point=None
+    ) -> None:
+        self.start_point = start_point
         self.app = app
         self.bodies = bodies
         self.settings = settings
@@ -265,6 +269,16 @@ class TinySummitLifecycleTest(unittest.TestCase):
         selection = command.commandInputs.selection
         self.assertEqual(["SolidBodies"], selection.filters)
         self.assertEqual((1, 0), selection.limits)
+        self.assertEqual(
+            (
+                addin._START_ID,
+                "出発点",
+                "出発するボディをクリック (クリック位置から出発・省略可)",
+            ),
+            command.commandInputs.calls[1],
+        )
+        self.assertEqual(["SolidBodies"], command.commandInputs.start.filters)
+        self.assertEqual((0, 1), command.commandInputs.start.limits)
         self.assertEqual("登山開始", command.okButtonText)
         self.assertEqual(1, len(addin._sessions))
         self.assertEqual(5, len(addin._sessions[0]["handlers"]))
@@ -299,13 +313,16 @@ class TinySummitLifecycleTest(unittest.TestCase):
         command = self._create_command()
         args = types.SimpleNamespace(
             command=types.SimpleNamespace(
-                commandInputs=types.SimpleNamespace(itemById=lambda _id: "input")
+                commandInputs=types.SimpleNamespace(
+                    itemById=lambda i: "input" if i == addin._BODY_ID else None
+                )
             )
         )
         with mock.patch.object(addin.fusion_io, "unique_bodies", return_value=bodies):
             command.execute.handlers[0].notify(args)
             first = _FakeExpedition.instances[0]
             self.assertEqual(bodies, first.bodies)
+            self.assertIsNone(first.start_point)
             self.assertEqual(addin._FRAME_EVENT_ID, first.frame_event_id)
             self.assertEqual([("start",)], first.calls)
             command.execute.handlers[0].notify(args)
@@ -315,6 +332,42 @@ class TinySummitLifecycleTest(unittest.TestCase):
         self.assertIs(second, addin._expedition)
         second.abort("done")
         self.assertIsNone(addin._expedition)
+        addin.stop(None)
+
+    def _execute_with_start(self, start_body, mountain):
+        point = types.SimpleNamespace(x=1.0, y=2.0, z=3.0)
+        sel = types.SimpleNamespace(entity=start_body, point=point)
+        start_input = types.SimpleNamespace(selectionCount=1, selection=lambda i: sel)
+        inputs = types.SimpleNamespace(
+            itemById=lambda i: "input" if i == addin._BODY_ID else start_input
+        )
+        args = types.SimpleNamespace(
+            command=types.SimpleNamespace(commandInputs=inputs)
+        )
+        with (
+            mock.patch.object(addin.fusion_io, "unique_bodies", return_value=mountain),
+            mock.patch.object(addin.fusion_io, "usable_body", return_value=True),
+            mock.patch.object(
+                addin.fusion_io, "same_proxy", side_effect=lambda x, y: x is y
+            ),
+        ):
+            addin._on_execute(args)
+        return _FakeExpedition.instances[-1]
+
+    def test_execute_with_start_appends_body_at_end(self) -> None:
+        addin.run(None)
+        a, start = object(), object()
+        exp = self._execute_with_start(start, [a])
+        self.assertEqual([a, start], exp.bodies)
+        self.assertEqual((1.0, 2.0, 3.0), exp.start_point)
+        addin.stop(None)
+
+    def test_execute_with_start_already_in_bodies_not_duplicated(self) -> None:
+        addin.run(None)
+        a = object()
+        exp = self._execute_with_start(a, [a])
+        self.assertEqual([a], exp.bodies)
+        self.assertEqual((1.0, 2.0, 3.0), exp.start_point)
         addin.stop(None)
 
     def test_frame_filters_run_id(self) -> None:

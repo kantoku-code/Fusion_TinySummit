@@ -9,6 +9,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "button_tooltip": "選択したボディを山に見立てて、小さな登山家が山頂を目指します。",
         "bodies_label": "山",
         "bodies_prompt": "山にするソリッドボディを選択 (複数可)",
+        "start_label": "出発点",
+        "start_prompt": "出発するボディをクリック (クリック位置から出発・省略可)",
         "ok_button": "登山開始",
         "message_title": "TinySummit",
         "open_design": "デザインを開いてください。",
