@@ -25,6 +25,10 @@ ROPE_SPEED = 0.5  # 歩行に対するロープ登攀の速度比
 T_ROPE_SETUP = 1.0  # ロープを取り出して投げ、壁へ向く
 T_ROPE_STOW = 0.6  # ロープを回収して歩行姿勢へ戻る
 W_OVERHANG = 4.0  # ROPE_ENABLED 時の A* オーバーハング罰 (W_PROHIBIT の代わり)
+W_AIR = 1.0  # 空中リンク (ボディ間) のコスト倍率。1.0 で距離そのもの (最短距離)
+AIR_MIN_GAP_H = 0.5  # これ未満の空中リンクはロープを使わず歩いてまたぐ (H 単位)
+AIR_SAG_RATIO = 0.08  # 空中ロープのたるみ = スパン長 * この比
+AIR_HANG_H = 0.9  # 空中でロープにぶら下がるときの、ロープから足元までの高さ (H 単位)
 COS_PROHIBIT = math.cos(math.radians(100.0))
 FPS = 30
 GROUP_ID = "TinySummit.v1"
@@ -47,7 +51,7 @@ COLORS = {
     "brown": (120, 80, 45),
     "flag": (255, 120, 0),
     "pole": (225, 225, 225),
-    "rope": (220, 40, 40),
+    "rope": (139, 90, 43),
     "piton": (170, 170, 170),
 }
 

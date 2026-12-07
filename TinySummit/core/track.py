@@ -184,6 +184,11 @@ def rope_sections(track, H: float) -> list:
     return out
 
 
+def is_air(section: tuple) -> bool:
+    """ロープ区間がボディ間の空中区間 (4 番目の要素が真) か判定する。"""
+    return len(section) > 3 and bool(section[3])
+
+
 def rope_polyline(track, sa: float, sb: float, H: float) -> list:
     """経路沿いに表面から 0.08H 外側へ浮かせた点列 (弦で模型を貫かない)。"""
     d = abs(sb - sa)

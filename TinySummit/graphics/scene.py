@@ -45,7 +45,7 @@ class ClimberView:
 
 
 class RopeView:
-    """赤いロープ (ライン) とピトン。点数が変わるため基本は作り直し、同数なら座標差し替えを試す。"""
+    """茶色のロープ (ライン) とピトン。点数が変わるため基本は作り直し、同数なら座標差し替えを試す。"""
 
     def __init__(self, group, H: float) -> None:
         self.group, self.H = group, H
