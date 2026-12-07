@@ -91,11 +91,10 @@ class _CreatedHandler(adsk.core.CommandCreatedEventHandler):
 class _CommandHandler(adsk.core.CommandEventHandler):
     """コマンドイベントを渡されたコールバックへ中継するハンドラ。"""
 
-    def __init__(self, callback: Any, session: dict | None = None) -> None:
-        """コールバックと所属セッションを保持する。"""
+    def __init__(self, callback: Any) -> None:
+        """コールバックを保持する。"""
         super().__init__()
         self._callback = callback
-        self._session = session
 
     def notify(self, args: Any) -> None:
         """コマンドイベントをコールバックへ中継する。"""

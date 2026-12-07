@@ -363,7 +363,6 @@ class ClimbStateMachine(_MachineBase):
         self._ph = 0.0
         self._s_prev: float | None = None
         self._pos: Vec = (0.0, 0.0, 0.0)
-        self._rope_shown = False
         self._gait: Motion | None = None
         self._gait_w: dict | None = None
         self._lean_tgt = 0.0
@@ -685,12 +684,9 @@ class ClimbStateMachine(_MachineBase):
             hand = _hand(parts, H)
             try:
                 rope = rope_shape(track, self.sections, kind, u, sec, s, hand, H)
-                self._rope_shown = True
             except Exception:
                 self.rope_errors += 1
                 rope_keep = True
-        else:
-            self._rope_shown = False
         camera: CameraFrame | None = None
         if self.camera is not None and self.camera_enabled:
             cam_r = v_norm(v_cross(tan, up_w)) if sec >= 0 else state[0]
